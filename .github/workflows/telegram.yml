@@ -1,0 +1,34 @@
+name: telegram-bildirim
+# "Kahin bakım günlüğü"ne (issue #1) yazılan her yorumu anında Telegram'a iletir.
+# Gerekli depo sırları (Settings → Secrets and variables → Actions): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      mesaj:
+        description: 'Gönderilecek deneme mesajı'
+        default: '✅ Kahin Telegram bildirimleri çalışıyor.'
+permissions:
+  contents: read
+jobs:
+  gonder:
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.number == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Telegram'a gönder
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GOVDE: ${{ github.event.comment.body || github.event.inputs.mesaj }}
+          LINK: ${{ github.event.comment.html_url || 'https://tuqitk-lgtm.github.io/kahin/' }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then echo "Telegram sırları tanımlı değil, atlanıyor."; exit 0; fi
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          text = ('🔮 Kahin bakım\n\n' + os.environ['GOVDE'])[:3900] + '\n\n' + os.environ['LINK']
+          data = json.dumps({'chat_id': os.environ['CHAT'], 'text': text, 'disable_web_page_preview': True}).encode()
+          req = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TOKEN']}/sendMessage", data=data, headers={'Content-Type': 'application/json'})
+          with urllib.request.urlopen(req, timeout=30) as r:
+              print('Telegram yanıtı', r.status)
+          EOF
