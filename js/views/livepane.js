@@ -19,9 +19,9 @@ export function createLive({ ctx, getRes, onScore }) {
   const newestWall = (arr) => arr.reduce((m, p) => (p.wall && p.wall > m ? p.wall : m), 0);
   function adaptDelay(arr, initial) {
     if (initial) {
-      // ilk tampon: verinin gecikmesi + ~95 sn (ESPN partileri 60–110 sn arayla gelebilir; ölçümle belirlendi)
+      // ilk tampon: verinin gecikmesi + ~70 sn (iPhone ölçümü: partiler ~62 sn arayla; geç parti gelirse tampon kendini büyütür)
       const w = newestWall(arr);
-      if (w) delay = Math.min(180000, Math.max(60000, Date.now() - w + 95000));
+      if (w) delay = Math.min(180000, Math.max(45000, Date.now() - w + 70000));
       return;
     }
     // yeni partinin EN ESKİ olayı oynatma noktasının gerisinde kaldıysa tamponu büyüt (bir daha boşluğa düşmesin)

@@ -1,6 +1,6 @@
 // Kahin — lig yapılandırması, takım adları ve ülke bazlı doğrulama kaynakları.
 
-export const APP_VERSION = '1.1.2';
+export const APP_VERSION = '1.1.3';
 
 // Her ülke için: veri sağlayıcı (ESPN, Stats Perform beslemeli) + o ülkenin resmi/en güvenilir doğrulama kaynakları.
 const SRC = {
