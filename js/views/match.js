@@ -4,8 +4,9 @@ import { fetchLog } from '../api.js';
 import { loadMatchContext, predictAndSimulate } from '../engine.js';
 import { verdict, narrative, selfCritique, confidenceScore, teamSeasonStats } from '../analysis.js';
 import { esc, pct, dec, fairOdds, fmtTime, fmtDate, fmtDay, icon, logoImg, formPills, ring, toast, settings } from '../ui.js';
+import { createLive } from './livepane.js';
 
-let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null;
+let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null, live = null, firstBody = true;
 const STEPS = [
   ['sum', 'Maç verisi, oranlar ve H2H'],
   ['lig', 'Lig geçmişi (bu + geçen sezon)'],
@@ -15,7 +16,8 @@ const STEPS = [
 ];
 
 export function mount(element, p) {
-  el = element; params = p; ctx = null; res = null; tab = 'tahmin'; lineupSide = 'h'; alive = true;
+  el = element; params = p; ctx = null; res = null; tab = 'tahmin'; lineupSide = 'h'; alive = true; firstBody = true;
+  if (live) { live.destroy(); live = null; }
   const L = leagueBySlug(p.slug);
   el.innerHTML = `
     <div class="navbar"><button class="iconbtn" id="d-back" aria-label="Geri">${icon.back}</button><div class="t" id="d-title">${L.flag} ${esc(L.name)}<small>${esc(L.country)}</small></div><button class="iconbtn" id="d-refresh" aria-label="Yenile">${icon.refresh}</button></div>
@@ -24,10 +26,11 @@ export function mount(element, p) {
   el.querySelector('#d-back').addEventListener('click', () => window.kahinBack());
   el.querySelector('#d-refresh').addEventListener('click', () => run(true));
   el.addEventListener('click', onClick);
+  el.addEventListener('input', (e) => { if (live && tab === 'canli') live.onInput(e); });
   run(false);
 }
 
-export function destroy() { alive = false; cancelAnimationFrame(simAnim); }
+export function destroy() { alive = false; cancelAnimationFrame(simAnim); if (live) { live.destroy(); live = null; } }
 
 async function run(force) {
   const body = el.querySelector('#d-body');
@@ -108,20 +111,37 @@ const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 
 // ---------------- GÖVDE ----------------
 const TABS = [['tahmin', 'Tahmin'], ['analiz', 'Analiz'], ['kadro', 'Kadro'], ['form', 'Form'], ['h2h', 'H2H'], ['kaynak', 'Kaynak']];
+function tabsFor() {
+  const st = ctx.sum.status.state;
+  return st === 'pre' ? TABS : [['canli', st === 'in' ? '● Canlı' : 'Tekrar'], ...TABS];
+}
 function renderBody() {
   const body = el.querySelector('#d-body');
-  body.innerHTML = `<div class="seg" id="d-seg">${TABS.map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="d-pane" class="tabpane"></div>`;
+  const st = ctx.sum.status.state;
+  if (st !== 'pre' && !live) live = createLive({ ctx, getRes: () => res, onScore: updateHeroScore });
+  if (firstBody) { firstBody = false; if (st === 'in') tab = 'canli'; }
+  body.innerHTML = `<div class="seg" id="d-seg">${tabsFor().map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="d-pane" class="tabpane"></div>`;
   renderPane();
 }
 function renderPane() {
   const pane = el.querySelector('#d-pane');
   if (!pane) return;
-  const f = { tahmin: paneTahmin, analiz: paneAnaliz, kadro: paneKadro, form: paneForm, h2h: paneH2H, kaynak: paneKaynak }[tab];
+  if (live) live.unmount();
   pane.classList.remove('tabpane'); void pane.offsetWidth; pane.classList.add('tabpane');
+  if (tab === 'canli' && live) { pane.innerHTML = live.html(); live.mount(pane); return; }
+  const f = { tahmin: paneTahmin, analiz: paneAnaliz, kadro: paneKadro, form: paneForm, h2h: paneH2H, kaynak: paneKaynak }[tab] || paneTahmin;
   pane.innerHTML = f();
 }
 
+function updateHeroScore(score, minute) {
+  const sc = el && el.querySelector('.hero .score');
+  if (sc) sc.innerHTML = `${score.h}<span style="opacity:.4;margin:0 6px">:</span>${score.a}`;
+  const st = el && el.querySelector('.hero .mid .st.live');
+  if (st && minute) st.innerHTML = `<span class="livedot"></span>${minute}'`;
+}
+
 function onClick(e) {
+  if (live && tab === 'canli' && live.onClick(e)) return;
   const t = e.target.closest('#d-seg [data-tab]');
   if (t) {
     tab = t.dataset.tab;
