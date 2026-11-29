@@ -6,7 +6,7 @@ import { verdict, narrative, selfCritique, confidenceScore, teamSeasonStats } fr
 import { esc, pct, dec, fairOdds, fmtTime, fmtDate, fmtDay, icon, logoImg, formPills, ring, toast, settings } from '../ui.js';
 import { createLive } from './livepane.js';
 
-let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null, live = null, firstBody = true;
+let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null, live = null, firstBody = true, kickTimer = null;
 const STEPS = [
   ['sum', 'Maç verisi, oranlar ve H2H'],
   ['lig', 'Lig geçmişi (bu + geçen sezon)'],
@@ -30,7 +30,7 @@ export function mount(element, p) {
   run(false);
 }
 
-export function destroy() { alive = false; cancelAnimationFrame(simAnim); if (live) { live.destroy(); live = null; } }
+export function destroy() { alive = false; cancelAnimationFrame(simAnim); clearInterval(kickTimer); if (live) { live.destroy(); live = null; } }
 
 async function run(force) {
   const body = el.querySelector('#d-body');
@@ -120,6 +120,7 @@ function renderBody() {
   const st = ctx.sum.status.state;
   if (st !== 'pre' && !live) live = createLive({ ctx, getRes: () => res, onScore: updateHeroScore });
   if (firstBody) { firstBody = false; if (st === 'in') tab = 'canli'; }
+  watchKickoff(st);
   body.innerHTML = `<div class="seg" id="d-seg">${tabsFor().map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="d-pane" class="tabpane"></div>`;
   renderPane();
 }
@@ -131,6 +132,28 @@ function renderPane() {
   if (tab === 'canli' && live) { pane.innerHTML = live.html(); live.mount(pane); return; }
   const f = { tahmin: paneTahmin, analiz: paneAnaliz, kadro: paneKadro, form: paneForm, h2h: paneH2H, kaynak: paneKaynak }[tab] || paneTahmin;
   pane.innerHTML = f();
+}
+
+// Maç öncesi açık bırakılan ekran: başlama saatine 20 dk kala dakikada bir kontrol et, maç başlayınca canlıya geç
+function watchKickoff(st) {
+  clearInterval(kickTimer);
+  if (st !== 'pre') return;
+  kickTimer = setInterval(async () => {
+    if (!alive || !ctx) return clearInterval(kickTimer);
+    if (Date.parse(ctx.sum.date) - Date.now() > 20 * 60e3) return;
+    try {
+      const r = await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/soccer/${ctx.slug}/scoreboard`, { cache: 'no-cache' });
+      const j = await r.json();
+      const ev = (j.events || []).find((e) => String(e.id) === String(ctx.id));
+      if (ev && ev.status && ev.status.type && ev.status.type.state !== 'pre') {
+        clearInterval(kickTimer);
+        if (live) { live.destroy(); live = null; }
+        firstBody = true;
+        toast('Maç başladı — canlı saha açılıyor');
+        run(true);
+      }
+    } catch { /* bir sonraki dakikada tekrar dene */ }
+  }, 60000);
 }
 
 function updateHeroScore(score, minute) {

@@ -1,5 +1,5 @@
 // Kahin — Maçlar ekranı: tarih şeridi, lig filtreleri, maç kartları, model mini olasılıkları.
-import { LEAGUES, leagueBySlug } from '../config.js';
+import { LEAGUES, leagueBySlug, hasPitchData } from '../config.js';
 import { getMatchesForDay, pool } from '../api.js';
 import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, formPills, skeletonCards, emptyState, pct } from '../ui.js';
 import { peekRatings, getRatings } from '../engine.js';
@@ -37,7 +37,7 @@ function onClick(e) {
   const d = e.target.closest('[data-date]');
   if (d) { state.date = d.dataset.date; renderDates(); load(); return; }
   const c = e.target.closest('[data-league]');
-  if (c) { state.league = c.dataset.league; renderChips(); load(); return; }
+  if (c) { state.league = c.dataset.league; if (state.league === 'live' && state.date !== todayIst()) { state.date = todayIst(); renderDates(); } renderChips(); load(); return; }
   const m = e.target.closest('[data-match]');
   if (m) { location.hash = `#/m/${encodeURIComponent(m.dataset.slug)}/${m.dataset.match}`; }
 }
@@ -60,12 +60,12 @@ function renderDates() {
 
 function renderChips() {
   const favs = settings.favorites;
-  const list = [{ slug: 'fav', name: '★ Favoriler' }, { slug: 'all', name: 'Tüm Ligler' }, ...LEAGUES.filter((l) => favs.includes(l.slug))];
+  const list = [{ slug: 'live', name: '● Canlı' }, { slug: 'fav', name: '★ Favoriler' }, { slug: 'all', name: 'Tüm Ligler' }, ...LEAGUES.filter((l) => favs.includes(l.slug))];
   root.querySelector('#m-chips').innerHTML = list.map((l) => `<button class="chip ${state.league === l.slug ? 'on' : ''}" data-league="${l.slug}">${l.flag ? l.flag + ' ' : ''}${esc(l.name)}</button>`).join('');
 }
 
 function leaguesToLoad() {
-  if (state.league === 'all') return LEAGUES.map((l) => l.slug);
+  if (state.league === 'all' || state.league === 'live') return LEAGUES.map((l) => l.slug);
   if (state.league === 'fav') return LEAGUES.filter((l) => settings.favorites.includes(l.slug)).map((l) => l.slug);
   return [state.league];
 }
@@ -80,12 +80,15 @@ async function load(force = false, silent = false) {
   const res = await pool(slugs, 6, async (slug) => ({ slug, matches: await getMatchesForDay(slug, state.date, { force }) }));
   if (token !== state.token) return;
   btn.classList.remove('spin');
+  // '● Canlı' filtresi: tüm liglerde şu an oynanan maçlar
+  if (state.league === 'live') res.forEach((r) => { if (r) r.matches = r.matches.filter((m) => m.status.state === 'in'); });
   const groups = res.filter((r) => r && r.matches.length);
   state.data = groups;
   if (!groups.length) {
     const failed = res.filter((r) => r === null).length;
     list.innerHTML = failed === slugs.length
       ? `<div class="err">Veri alınamadı. İnternet bağlantını kontrol edip yenile.</div>`
+      : state.league === 'live' ? emptyState('Şu an canlı maç yok', 'Takip ettiğimiz ' + LEAGUES.length + ' ligde şu anda oynanan maç bulunmuyor. Maç başladığında burada görünür.', '📡')
       : emptyState('Bu tarihte maç yok', state.league === 'fav' ? 'Favori liglerinde bu gün maç bulunmuyor. “Tüm Ligler”e veya başka bir güne bak.' : 'Seçili ligde bu gün maç bulunmuyor.', '🗓️');
     return;
   }
@@ -116,7 +119,7 @@ function card(m) {
   return `<div class="mcard" data-match="${m.id}" data-slug="${m.slug}" data-home="${m.home.id}" data-away="${m.away.id}" data-neutral="${m.neutral ? 1 : 0}" role="button">
     ${time}
     <div class="teams">${row(m.home, hw, aw)}${row(m.away, aw, hw)}</div>
-    <div class="side"><div class="mini" data-mini></div><span class="go">${icon.chev}</span></div>
+    <div class="side">${live ? (hasPitchData(m.slug) ? '<span class="lvbadge">▶ CANLI SAHA</span>' : '<span class="lvbadge st">▶ CANLI İST.</span>') : ''}<div class="mini" data-mini></div><span class="go">${icon.chev}</span></div>
   </div>`;
 }
 

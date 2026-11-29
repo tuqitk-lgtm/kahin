@@ -1,6 +1,6 @@
 // Kahin — lig yapılandırması, takım adları ve ülke bazlı doğrulama kaynakları.
 
-export const APP_VERSION = '1.1.3';
+export const APP_VERSION = '1.2.0';
 
 // Her ülke için: veri sağlayıcı (ESPN, Stats Perform beslemeli) + o ülkenin resmi/en güvenilir doğrulama kaynakları.
 const SRC = {
@@ -38,6 +38,19 @@ const SRC = {
   BR: [{ name: 'CBF — resmi', url: 'https://www.cbf.com.br' }],
   AR: [{ name: 'Liga Profesional — resmi', url: 'https://www.ligaprofesional.ar' }],
   US: [{ name: 'MLS — resmi', url: 'https://www.mlssoccer.com' }],
+  MX: [{ name: 'Liga MX — resmi', url: 'https://ligamx.net' }],
+  SA: [{ name: 'Saudi Pro League — resmi', url: 'https://spl.com.sa' }],
+  AT: [{ name: 'Österreichische Bundesliga — resmi', url: 'https://www.bundesliga.at' }],
+  CH: [{ name: 'Swiss Football League — resmi', url: 'https://www.sfl.ch' }],
+  GR: [{ name: 'Super League Greece — resmi', url: 'https://www.slgr.gr' }],
+  DK: [{ name: 'Superliga — resmi', url: 'https://superliga.dk' }],
+  SE: [{ name: 'Allsvenskan — resmi', url: 'https://allsvenskan.se' }],
+  NO: [{ name: 'Eliteserien — resmi', url: 'https://www.eliteserien.no' }],
+  RU: [{ name: 'RPL — resmi', url: 'https://premierliga.ru' }],
+  JP: [{ name: 'J.League — resmi', url: 'https://www.jleague.co' }],
+  AU: [{ name: 'A-League — resmi', url: 'https://keepup.com.au' }],
+  CN: [{ name: 'CSL — resmi', url: 'https://www.csl-china.com' }],
+  SAM: [{ name: 'CONMEBOL — resmi', url: 'https://www.conmebol.com' }],
 };
 
 export const LEAGUES = [
@@ -60,7 +73,39 @@ export const LEAGUES = [
   { slug: 'bra.1', name: 'Brasileirão', country: 'Brezilya', flag: '🇧🇷', cc: 'BR' },
   { slug: 'arg.1', name: 'Liga Profesional', country: 'Arjantin', flag: '🇦🇷', cc: 'AR' },
   { slug: 'usa.1', name: 'MLS', country: 'ABD', flag: '🇺🇸', cc: 'US' },
+  { slug: 'mex.1', name: 'Liga MX', country: 'Meksika', flag: '🇲🇽', cc: 'MX' },
+  { slug: 'ger.2', name: '2. Bundesliga', country: 'Almanya', flag: '🇩🇪', cc: 'DE' },
+  { slug: 'esp.2', name: 'LALIGA 2', country: 'İspanya', flag: '🇪🇸', cc: 'ES' },
+  { slug: 'ita.2', name: 'Serie B', country: 'İtalya', flag: '🇮🇹', cc: 'IT' },
+  { slug: 'fra.2', name: 'Ligue 2', country: 'Fransa', flag: '🇫🇷', cc: 'FR' },
+  { slug: 'eng.3', name: 'League One', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', cc: 'EN' },
+  { slug: 'ksa.1', name: 'Suudi Pro Lig', country: 'Suudi Arabistan', flag: '🇸🇦', cc: 'SA' },
+  { slug: 'aut.1', name: 'Avusturya Bundesliga', country: 'Avusturya', flag: '🇦🇹', cc: 'AT' },
+  { slug: 'sui.1', name: 'Süper Lig (İsviçre)', country: 'İsviçre', flag: '🇨🇭', cc: 'CH' },
+  { slug: 'gre.1', name: 'Süper Lig (Yunanistan)', country: 'Yunanistan', flag: '🇬🇷', cc: 'GR' },
+  { slug: 'den.1', name: 'Superliga', country: 'Danimarka', flag: '🇩🇰', cc: 'DK' },
+  { slug: 'swe.1', name: 'Allsvenskan', country: 'İsveç', flag: '🇸🇪', cc: 'SE' },
+  { slug: 'nor.1', name: 'Eliteserien', country: 'Norveç', flag: '🇳🇴', cc: 'NO' },
+  { slug: 'rus.1', name: 'Premier Lig (Rusya)', country: 'Rusya', flag: '🇷🇺', cc: 'RU' },
+  { slug: 'jpn.1', name: 'J1 League', country: 'Japonya', flag: '🇯🇵', cc: 'JP' },
+  { slug: 'aus.1', name: 'A-League', country: 'Avustralya', flag: '🇦🇺', cc: 'AU' },
+  { slug: 'chn.1', name: 'Çin Süper Ligi', country: 'Çin', flag: '🇨🇳', cc: 'CN' },
+  { slug: 'conmebol.libertadores', name: 'Libertadores', country: 'Güney Amerika', flag: '🌎', cc: 'SAM', cup: true },
+  { slug: 'eng.league_cup', name: 'Lig Kupası', country: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', cc: 'EN', cup: true },
+  { slug: 'esp.copa_del_rey', name: 'Kral Kupası', country: 'İspanya', flag: '🇪🇸', cc: 'ES', cup: true },
+  { slug: 'ita.coppa_italia', name: 'İtalya Kupası', country: 'İtalya', flag: '🇮🇹', cc: 'IT', cup: true },
+  { slug: 'ger.dfb_pokal', name: 'Almanya Kupası', country: 'Almanya', flag: '🇩🇪', cc: 'DE', cup: true },
+  { slug: 'fra.coupe_de_france', name: 'Fransa Kupası', country: 'Fransa', flag: '🇫🇷', cc: 'FR', cup: true },
+  { slug: 'uefa.nations', name: 'Uluslar Ligi', country: 'Avrupa', flag: '🇪🇺', cc: 'EU', cup: true },
+  { slug: 'fifa.worldq.uefa', name: 'DK Elemeleri (Avrupa)', country: 'Avrupa', flag: '🇪🇺', cc: 'EU', cup: true },
+  { slug: 'fifa.world', name: 'Dünya Kupası', country: 'Dünya', flag: '🌍', cc: 'EU', cup: true },
 ];
+
+// ESPN'in pas pas koordinatlı olay verisi yayınladığı turnuvalar (29.11.2026 ölçümü). Diğerlerinde canlı saha
+// "canlı istatistik moduna" geçer: şut, korner, gol ve kartlar gerçek istatistik değişimlerinden gösterilir.
+const XY = new Set(['uefa.champions', 'uefa.europa', 'uefa.europa.conf', 'eng.1', 'eng.2', 'eng.fa', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'ned.1', 'por.1',
+  'bra.1', 'arg.1', 'usa.1', 'mex.1', 'aus.1', 'chn.1', 'conmebol.libertadores', 'uefa.nations', 'fifa.world']);
+export const hasPitchData = (slug) => XY.has(slug);
 
 export const leagueBySlug = (slug) => LEAGUES.find((l) => l.slug === slug) || { slug, name: slug, country: '', flag: '⚽', cc: 'EU' };
 export const sourcesFor = (cc) => SRC[cc] || SRC.EU;

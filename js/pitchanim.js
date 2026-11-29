@@ -235,9 +235,10 @@ export class PitchAnimator {
       c.font = '650 10px -apple-system, system-ui, sans-serif'; c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillText(team, x + 10, y + 27);
     }
     // canlıda olay yoksa: maçın durduğunu göster (donmuş görünmesin)
-    if (this.mode === 'live' && this.lastAt && !this.seg && !this.overlay && now - this.lastAt > 4500) {
+    if (this.mode === 'live' && (this.lastAt || this.statsInfo) && !this.seg && !this.overlay && (!this.lastAt || now - this.lastAt > 4500)) {
       const t = this.lastType || '';
-      const msg = /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
+      const si = this.statsInfo;
+      const msg = si && si.poss ? `${si.poss >= 0.5 ? this.homeName : this.awayName} topa sahip · %${Math.round(Math.max(si.poss, 1 - si.poss) * 100)}` : /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
         : /goal kick/i.test(t) ? 'Kale vuruşu hazırlığı' : /substitution/i.test(t) ? 'Oyuncu değişikliği' : /delay|injury/i.test(t) ? 'Oyun durdu' : /halftime|end/i.test(t) ? 'Devre arası' : 'Oyun sürüyor';
       c.font = '700 11px -apple-system, system-ui, sans-serif';
       const w = c.measureText(msg).width + 26, x = (this.W - w) / 2, y = this.H - 30;
