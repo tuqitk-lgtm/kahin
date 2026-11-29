@@ -1,7 +1,8 @@
 // Kahin — Maçlar ekranı: tarih şeridi, lig filtreleri, maç kartları, model mini olasılıkları.
 import { LEAGUES, leagueBySlug, hasPitchData } from '../config.js';
 import { getMatchesForDay, pool } from '../api.js';
-import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, formPills, skeletonCards, emptyState, pct } from '../ui.js';
+import { fetchMackolik, fetchFotmob, mergeDay, rememberWorld } from '../world.js';
+import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, monoHTML, formPills, skeletonCards, emptyState, pct, dec } from '../ui.js';
 import { peekRatings, getRatings } from '../engine.js';
 import { baseLambdas, scoreMatrix, outcome1x2 } from '../model.js';
 
@@ -38,6 +39,8 @@ function onClick(e) {
   if (d) { state.date = d.dataset.date; renderDates(); load(); return; }
   const c = e.target.closest('[data-league]');
   if (c) { state.league = c.dataset.league; if (state.league === 'live' && state.date !== todayIst()) { state.date = todayIst(); renderDates(); } renderChips(); load(); return; }
+  const w = e.target.closest('[data-wkey]');
+  if (w) { location.hash = `#/w/${encodeURIComponent(w.dataset.wkey)}`; return; }
   const m = e.target.closest('[data-match]');
   if (m) { location.hash = `#/m/${encodeURIComponent(m.dataset.slug)}/${m.dataset.match}`; }
 }
@@ -60,7 +63,7 @@ function renderDates() {
 
 function renderChips() {
   const favs = settings.favorites;
-  const list = [{ slug: 'live', name: '● Canlı' }, { slug: 'fav', name: '★ Favoriler' }, { slug: 'all', name: 'Tüm Ligler' }, ...LEAGUES.filter((l) => favs.includes(l.slug))];
+  const list = [{ slug: 'live', name: '● Canlı' }, { slug: 'fav', name: '★ Favoriler' }, { slug: 'all', name: '🌍 Tüm Dünya' }, ...LEAGUES.filter((l) => favs.includes(l.slug))];
   root.querySelector('#m-chips').innerHTML = list.map((l) => `<button class="chip ${state.league === l.slug ? 'on' : ''}" data-league="${l.slug}">${l.flag ? l.flag + ' ' : ''}${esc(l.name)}</button>`).join('');
 }
 
@@ -77,9 +80,14 @@ async function load(force = false, silent = false) {
   btn.classList.add('spin');
   if (!silent) list.innerHTML = skeletonCards(4);
   const slugs = leaguesToLoad();
+  const world = state.league === 'all' || state.league === 'live';
+  // dünya modu: ESPN ligleri + Maçkolik + FotMob paralel çekilir; biri çökerse diğerleri yine gösterilir
+  const worldP = world ? Promise.all([fetchMackolik(state.date, { force }).catch(() => null), fetchFotmob(state.date, { force }).catch(() => null)]) : null;
   const res = await pool(slugs, 6, async (slug) => ({ slug, matches: await getMatchesForDay(slug, state.date, { force }) }));
+  const [mk, fm] = worldP ? await worldP : [null, null];
   if (token !== state.token) return;
   btn.classList.remove('spin');
+  if (world) { renderWorld(res, mk, fm); return; }
   // '● Canlı' filtresi: tüm liglerde şu an oynanan maçlar
   if (state.league === 'live') res.forEach((r) => { if (r) r.matches = r.matches.filter((m) => m.status.state === 'in'); });
   const groups = res.filter((r) => r && r.matches.length);
@@ -96,6 +104,69 @@ async function load(force = false, silent = false) {
   updateMini();
   prefetchRatings(groups.map((g) => g.slug).slice(0, 4), token);
   scheduleLive();
+}
+
+// ---------- dünya listesi ----------
+const COUNTRY_ORDER = ['Türkiye', 'Avrupa', 'İngiltere', 'İspanya', 'İtalya', 'Almanya', 'Fransa', 'Hollanda', 'Portekiz', 'Belçika', 'İskoçya', 'Suudi Arabistan', 'ABD', 'Brezilya', 'Arjantin'];
+const cRank = (c) => { const i = COUNTRY_ORDER.indexOf(c); return i < 0 ? 100 : i; };
+const tier = (g) => {
+  const n = (g.league || '').toLocaleLowerCase('tr-TR');
+  if (/u\s?\d{2}|kadın|women|genç|rezerv|ii\b|b takım|paf/.test(n)) return 8;
+  if (/kupa|cup|pokal|copa|coppa|coupe/.test(n)) return 4;
+  if (/3\.\s?lig|third|tercera|serie d/.test(n)) return 3;
+  if (/2\.\s?lig|segunda|serie c|league one|national/.test(n)) return 2;
+  if (/1\.\s?lig|championship|serie b|2\. bundesliga|ligue 2|laliga 2|segunda división/.test(n)) return 1;
+  return g.flag ? 0 : 0.5;
+};
+function renderWorld(res, mk, fm) {
+  const list = root.querySelector('#m-list');
+  const espn = res.filter(Boolean).flatMap((r) => r.matches);
+  let all = mergeDay({ espn, mk: mk || [], fm: fm || [] });
+  rememberWorld(all);
+  const live = state.league === 'live';
+  if (live) all = all.filter((o) => o.state === 'in');
+  state.anyLive = all.some((o) => o.state === 'in');
+  state.data = null;
+  const srcOk = ['ESPN', mk ? 'Maçkolik' : null, fm ? 'FotMob' : null].filter(Boolean);
+  if (!all.length) {
+    list.innerHTML = live ? emptyState('Şu an canlı maç yok', 'Dünyadaki hiçbir ligde şu anda oynanan maç bulunmuyor. Maç başladığında burada görünür.', '📡')
+      : emptyState('Bu tarihte maç yok', 'Kaynaklarda bu gün için maç bulunamadı.', '🗓️');
+    return;
+  }
+  const groups = new Map();
+  for (const o of all) {
+    const L = o.espn ? leagueBySlug(o.espn.slug) : null;
+    const country = o.country || (L && L.country) || 'Diğer';
+    const league = o.league || (L && L.name) || '';
+    const k = country + '|' + league;
+    if (!groups.has(k)) groups.set(k, { country, league, flag: L && L.flag, items: [] });
+    groups.get(k).items.push(o);
+  }
+  const gs = [...groups.values()].sort((a, b) => cRank(a.country) - cRank(b.country) || a.country.localeCompare(b.country, 'tr') || tier(a) - tier(b) || a.league.localeCompare(b.league, 'tr'));
+  const nCountry = new Set(all.map((o) => o.country)).size;
+  list.innerHTML = `<div class="wsum">${all.length} maç · ${nCountry} ülke · kaynak: ${srcOk.join(' + ')}${srcOk.length < 3 ? ' <b>(bir kaynağa ulaşılamadı)</b>' : ''}</div>` +
+    gs.map((g) => `<div class="section-title">${g.flag ? `<span class="flag">${g.flag}</span>` : ''}${esc(g.league || g.country)}<span class="c">${esc(g.country)}</span></div>` +
+      g.items.sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((o) => (o.espn ? card(o.espn) : worldCard(o))).join('')).join('');
+  updateMini();
+  scheduleLive();
+}
+
+function worldCard(o) {
+  const live = o.state === 'in', post = o.state === 'post';
+  let time;
+  if (live) time = `<div class="time live"><span class="livedot"></span>${esc(o.detail || 'Canlı')}<small>${o.detail === 'Devre' ? '' : 'Canlı'}</small></div>`;
+  else if (post) time = `<div class="time">${esc(o.detail || 'MS')}<small>${fmtTime(o.kickoff)}</small></div>`;
+  else if (o.state === 'postponed') time = `<div class="time">Ert.<small>${fmtTime(o.kickoff)}</small></div>`;
+  else time = `<div class="time">${fmtTime(o.kickoff)}<small></small></div>`;
+  const sc = o.score;
+  const hw = post && sc && sc.h > sc.a, aw = post && sc && sc.a > sc.h;
+  const row = (name, s, win, lose) => `<div class="trow ${win ? 'win' : ''} ${lose ? 'lose' : ''}">${monoHTML(name)}<span class="nm">${esc(name)}</span>${sc ? `<span class="sc">${s}</span>` : ''}</div>`;
+  const odds = o.odds && !post ? `<div class="mini"><span>1 ${dec(o.odds.home)}</span><span>X ${dec(o.odds.draw)}</span><span>2 ${dec(o.odds.away)}</span></div>` : '';
+  return `<div class="mcard" data-wkey="${esc(o.key)}" role="button">
+    ${time}
+    <div class="teams">${row(o.home, sc && sc.h, hw, aw)}${row(o.away, sc && sc.a, aw, hw)}</div>
+    <div class="side">${live ? '<span class="lvbadge st">▶ CANLI</span>' : ''}${odds}<span class="go">${icon.chev}</span></div>
+  </div>`;
 }
 
 function renderGroup(g) {
@@ -150,6 +221,6 @@ async function prefetchRatings(slugs, token) {
 
 function scheduleLive() {
   clearTimeout(liveTimer);
-  const anyLive = (state.data || []).some((g) => g.matches.some((m) => m.status.state === 'in'));
+  const anyLive = state.data ? state.data.some((g) => g.matches.some((m) => m.status.state === 'in')) : !!state.anyLive;
   if (anyLive && state.date === todayIst()) liveTimer = setTimeout(() => { if (root && root.style.display !== 'none') load(true, true); else scheduleLive(); }, 60000);
 }

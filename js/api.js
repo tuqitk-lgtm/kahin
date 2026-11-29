@@ -64,12 +64,12 @@ function lsSet(key, val) {
   }
 }
 
-export async function cached(key, ttlMs, producer, { force = false } = {}) {
+export async function cached(key, ttlMs, producer, { force = false, persist = true } = {}) {
   const now = Date.now();
   if (!force) {
     const m = mem.get(key);
     if (m && now - m.t < ttlMs) return m.v;
-    const l = lsGet(key);
+    const l = persist ? lsGet(key) : null;
     if (l && now - l.t < ttlMs) { mem.set(key, l); return l.v; }
   }
   if (inflight.has(key)) return inflight.get(key);
@@ -78,11 +78,11 @@ export async function cached(key, ttlMs, producer, { force = false } = {}) {
       const v = await producer();
       const rec = { t: Date.now(), v };
       mem.set(key, rec);
-      lsSet(key, rec);
+      if (persist) lsSet(key, rec);
       return v;
     } catch (e) {
       // ağ hatasında eski veri varsa onu kullan (çevrimdışı dayanıklılık)
-      const stale = mem.get(key) || lsGet(key);
+      const stale = mem.get(key) || (persist ? lsGet(key) : null);
       if (stale) return stale.v;
       throw e;
     } finally { inflight.delete(key); }

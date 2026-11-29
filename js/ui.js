@@ -48,6 +48,13 @@ export function logoSrc(src, size = 96) {
 export function logoImg(src, cls = 'logo', label = '', size = 96) {
   return `<img class="${cls}" src="${esc(logoSrc(src, size))}" alt="" data-label="${esc(label)}" loading="lazy" decoding="async" onerror="kahinLogoFail(this)">`;
 }
+// Logosu olmayan takımlar için baş harf arması (dünya listesindeki maçlar)
+export function monoHTML(name, cls = 'logo') {
+  const words = String(name || '?').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
+  const ini = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toLocaleUpperCase('tr-TR');
+  let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="${cls} mono" style="background:linear-gradient(135deg, hsl(${h} 65% 46%), hsl(${(h + 40) % 360} 70% 32%))">${esc(ini)}</span>`;
+}
 window.kahinLogoFail = (img) => {
   const label = img.dataset.label || '?';
   const words = label.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);

@@ -240,7 +240,7 @@ export class PitchAnimator {
       const si = this.statsInfo;
       // istatistik modunda gösterge 4 sn'de bir değişir: topa sahip olan / son dakikalardaki şutlar
       const alt = si && si.last5 && Math.floor(now / 4000) % 2 === 1;
-      const msg = alt ? `Son ${Math.min(5, si.last5.span)} dk şut: ${this.homeName} ${si.last5.h} · ${this.awayName} ${si.last5.a}`
+      const msg = si && si.text ? si.text : alt ? `Son ${Math.min(5, si.last5.span)} dk şut: ${this.homeName} ${si.last5.h} · ${this.awayName} ${si.last5.a}`
         : si && si.poss ? `${si.poss >= 0.5 ? this.homeName : this.awayName} topa sahip · %${Math.round(Math.max(si.poss, 1 - si.poss) * 100)}` : /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
         : /goal kick/i.test(t) ? 'Kale vuruşu hazırlığı' : /substitution/i.test(t) ? 'Oyuncu değişikliği' : /delay|injury/i.test(t) ? 'Oyun durdu' : /halftime|end/i.test(t) ? 'Devre arası' : 'Oyun sürüyor';
       c.font = '700 11px -apple-system, system-ui, sans-serif';

@@ -2,6 +2,7 @@
 import { icon } from './ui.js';
 import * as Matches from './views/matches.js';
 import * as Match from './views/match.js';
+import * as WMatch from './views/wmatch.js';
 import * as Table from './views/table.js';
 import * as Karne from './views/karne.js';
 import * as Settings from './views/settings.js';
@@ -31,6 +32,7 @@ tabbar.addEventListener('click', (e) => {
 function parse(hash) {
   const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (p[0] === 'm' && p[1] && p[2]) return { name: 'match', slug: decodeURIComponent(p[1]), id: p[2] };
+  if (p[0] === 'w' && p[1]) return { name: 'wmatch', key: decodeURIComponent(p[1]) };
   const t = TABS.find((x) => x.name === p[0]);
   return { name: t ? t.name : 'matches' };
 }
@@ -75,8 +77,9 @@ function closePushed(animate = true) {
 
 function route() {
   const r = parse(location.hash);
-  if (r.name === 'match') {
-    const key = r.slug + '/' + r.id;
+  if (r.name === 'match' || r.name === 'wmatch') {
+    const Mod = r.name === 'match' ? Match : WMatch;
+    const key = r.name === 'match' ? r.slug + '/' + r.id : 'w/' + r.key;
     if (pushed && pushed.key === key) return;
     if (pushed) closePushed(false);
     if (!activeTab) showRoot('matches', false);
@@ -85,8 +88,8 @@ function route() {
     stack.appendChild(el);
     const under = roots[activeTab].el;
     under.classList.remove('reveal'); under.classList.add('under');
-    pushed = { el, mod: Match, key };
-    Match.mount(el, r);
+    pushed = { el, mod: Mod, key };
+    Mod.mount(el, r);
     enableSwipeBack(el);
     return;
   }
