@@ -1,7 +1,8 @@
 // Kahin — "Canlı / Tekrar" sekmesi: animasyonlu saha, canlı olasılık, baskı grafiği, istatistik, olay akışı.
 import { LiveFeed, liveStats, momentum, inPlay, TYPE_TR } from '../live.js';
 import { PitchAnimator } from '../pitchanim.js';
-import { esc, pct, settings } from '../ui.js';
+import { esc, pct, settings, toast } from '../ui.js';
+import { APP_VERSION } from '../config.js';
 
 const POLL_MS = 10000;
 
@@ -45,19 +46,29 @@ export function createLive({ ctx, getRes, onScore }) {
 
   const loadP = feed.loadAll().then(() => { loaded = true; if (isLive) { adaptDelay(feed.plays, true); schedule(); } }).catch((e) => { loadErr = e; });
 
+  // ---------- Tanı ölçümleri (telefonda ne olduğunu sayılarla görmek için) ----------
+  const diag = { start: Date.now(), polls: 0, errors: 0, lastErr: '', lastPollAt: 0, lastFreshAt: 0, batches: [], lastPlayAt: 0, maxIdle: 0, idleOver10: 0, played: 0, hidden: 0 };
+  let diagOpen = false, diagTimer = null;
+  const onVis = () => { if (document.hidden) diag.hidden++; };
+  document.addEventListener('visibilitychange', onVis);
   function schedule() {
     clearTimeout(timer);
     if (finished) return;
     timer = setTimeout(async () => {
       try {
         const fresh = await feed.poll();
+        diag.polls++; diag.lastPollAt = Date.now();
         if (fresh.length) {
+          const ws = fresh.map((p) => p.wall).filter(Boolean);
+          diag.lastFreshAt = Date.now();
+          diag.batches.push({ at: Date.now(), n: fresh.length, oldestLag: ws.length ? Math.round((Date.now() - Math.min(...ws)) / 1000) : null, newestLag: ws.length ? Math.round((Date.now() - Math.max(...ws)) / 1000) : null });
+          if (diag.batches.length > 30) diag.batches.shift();
           adaptDelay(fresh, false);
           if (fresh.some((p) => /end regular|full time/i.test(p.type))) finished = true;
           // skor ve paneller sahadaki oynatmayla birlikte ilerler (onPlay); sekme kapalıysa skoru yine güncelle
           if (!anim) { const st = liveStats(feed.plays); onScore && onScore(st.score, lastMinute(feed.plays)); }
         }
-      } catch { /* ağ hatası: sonraki turda dene */ }
+      } catch (e) { diag.errors++; diag.lastErr = String((e && e.message) || e).slice(0, 80); /* sonraki turda tekrar dene */ }
       schedule();
     }, POLL_MS);
   }
@@ -75,6 +86,7 @@ export function createLive({ ctx, getRes, onScore }) {
         <input type="range" id="lv-seek" min="0" max="100" value="0">
         <div class="segc lv-spd">${[4, 12, 30].map((x) => `<button data-spd="${x}" class="${x === speed ? 'on' : ''}">${x}×</button>`).join('')}</div>
       </div><div class="lv-goals" id="lv-goals"></div>` : ''}
+      <div class="lv-diagbar"><button class="chip" id="lv-diagbtn">🛠 Tanı</button></div><div class="lv-diag" id="lv-diag" hidden></div>
       <div class="lv-legend"><span><i style="background:var(--home)"></i>${esc(H)} → hücum yönü</span><span>← ${esc(A)}<i style="background:var(--away)"></i></span></div>
     </div>
     <div class="card"><h3>${isLive ? 'Canlı Kazanma Olasılığı' : 'O Andaki Kazanma Olasılığı'} <span class="hint">kalan süre · ${settings.sims.toLocaleString('tr-TR')} sim.</span></h3><div id="lv-prob"></div></div>
@@ -111,11 +123,14 @@ export function createLive({ ctx, getRes, onScore }) {
     refreshPanels(isLive ? Math.max(0, playedIdx) : 0);
   }
 
-  function unmount() { clearInterval(pumpTimer); if (anim) anim.destroy(); anim = null; pane = null; }
-  function destroy() { unmount(); clearTimeout(timer); finished = true; }
+  function unmount() { clearInterval(diagTimer); diagOpen = false; clearInterval(pumpTimer); if (anim) anim.destroy(); anim = null; pane = null; }
+  function destroy() { unmount(); clearTimeout(timer); finished = true; document.removeEventListener('visibilitychange', onVis); }
 
   function onPlay(p) {
     playedIdx = feed.plays.indexOf(p);
+    const nowT = Date.now();
+    if (diag.lastPlayAt && !document.hidden) { const gap = nowT - diag.lastPlayAt; if (gap > diag.maxIdle) diag.maxIdle = gap; if (gap > 10000) diag.idleOver10++; }
+    diag.lastPlayAt = nowT; diag.played++;
     if (!pane) return;
     const tick = pane.querySelector('#lv-tick');
     if (tick) {
@@ -197,8 +212,50 @@ export function createLive({ ctx, getRes, onScore }) {
     refreshPanels(i);
   }
 
+  function diagRows() {
+    const now = Date.now(), ago = (t) => (t ? Math.round((now - t) / 1000) + ' sn önce' : '—');
+    const gaps = diag.batches.slice(1).map((b, i) => Math.round((b.at - diag.batches[i].at) / 1000));
+    const newest = feed.plays.reduce((m, p) => (p.wall && p.wall > m ? p.wall : m), 0);
+    return [
+      ['Sürüm', APP_VERSION + (isLive ? ' · canlı' : ' · tekrar')],
+      ['Cihaz', `${screen.width}×${screen.height} @${window.devicePixelRatio}x · ${/iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : /Android/.test(navigator.userAgent) ? 'Android' : 'masaüstü'}${navigator.standalone ? ' · ana ekran' : ''}`],
+      ['Kare hızı', anim ? `${anim.fps || '–'} fps · takılan kare ${anim.janks || 0}` : '–'],
+      ['Toplam olay / oynatılan', `${feed.plays.length} / ${diag.played}`],
+      ['Sırada bekleyen', anim ? String(anim.pending) : '–'],
+      ['Gecikme tamponu', isLive ? Math.round(delay / 1000) + ' sn' : '–'],
+      ['En yeni olayın yaşı', newest ? Math.round((now - newest) / 1000) + ' sn' : '–'],
+      ['Yoklama', `${diag.polls} kez · son ${ago(diag.lastPollAt)}`],
+      ['Son yeni veri', ago(diag.lastFreshAt)],
+      ['Partiler (son 5)', diag.batches.slice(-5).map((b) => `${b.n} olay, ${b.oldestLag ?? '?'}–${b.newestLag ?? '?'} sn geride`).join(' | ') || '—'],
+      ['Partiler arası süre', gaps.length ? gaps.slice(-6).join(', ') + ' sn' : '—'],
+      ['En uzun bekleme (sahada)', Math.round(diag.maxIdle / 1000) + ' sn · 10 sn üstü ' + diag.idleOver10 + ' kez'],
+      ['Ağ hatası', diag.errors ? `${diag.errors} (${diag.lastErr})` : 'yok'],
+      ['Arka plana alındı', diag.hidden + ' kez'],
+      ['Açık kalma süresi', Math.round((now - diag.start) / 1000) + ' sn'],
+    ];
+  }
+  function renderDiag() {
+    const box = pane && pane.querySelector('#lv-diag');
+    if (!box) return;
+    box.innerHTML = `<table class="tbl">${diagRows().map(([k, v]) => `<tr><td class="dim">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+      <button class="btn ghost" id="lv-diagcopy" style="margin-top:10px;padding:11px">📋 Sonuçları kopyala</button>`;
+  }
   function onClick(e) {
     if (!pane) return false;
+    if (e.target.closest('#lv-diagbtn')) {
+      diagOpen = !diagOpen;
+      const box = pane.querySelector('#lv-diag'); box.hidden = !diagOpen;
+      clearInterval(diagTimer);
+      if (diagOpen) { renderDiag(); diagTimer = setInterval(renderDiag, 1000); }
+      return true;
+    }
+    if (e.target.closest('#lv-diagcopy')) {
+      const txt = `Kahin Tanı — ${H} - ${A} (${ctx.slug}/${ctx.id}) · ${new Date().toLocaleString('tr-TR')}\n` + diagRows().map(([k, v]) => `${k}: ${v}`).join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Tanı sonuçları kopyalandı — Claude’a yapıştırabilirsin'), () => {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Kopyalandı'); } catch { toast('Kopyalanamadı'); } ta.remove();
+      });
+      return true;
+    }
     const sp = e.target.closest('[data-spd]');
     if (sp) { speed = Number(sp.dataset.spd); anim && anim.setSpeed(speed); pane.querySelectorAll('[data-spd]').forEach((b) => b.classList.toggle('on', b === sp)); return true; }
     if (e.target.closest('#lv-play')) { if (anim) { anim.paused = !anim.paused; e.target.closest('#lv-play').textContent = anim.paused ? '▶' : '❚❚'; } return true; }

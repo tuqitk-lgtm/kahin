@@ -139,7 +139,12 @@ export class PitchAnimator {
     if (!this.alive) return;
     this.raf = requestAnimationFrame(this.loop);
     if (document.hidden) return;
-    const dt = Math.min(64, now - (this.last || now)); this.last = now;
+    const rawDt = now - (this.last || now);
+    const dt = Math.min(64, rawDt); this.last = now;
+    // tanı: kare hızı ve takılan kareler (>50 ms)
+    this.frames = (this.frames || 0) + 1; if (rawDt > 50 && rawDt < 2000) this.janks = (this.janks || 0) + 1;
+    if (!this.fpsT) this.fpsT = now;
+    if (now - this.fpsT >= 1000) { this.fps = Math.round((this.frames * 1000) / (now - this.fpsT)); this.frames = 0; this.fpsT = now; }
     if (!this.paused) {
       const busy = this.seg && now - this.seg.t0 < this.seg.d;
       const blocked = this.overlay && this.overlay.kind === 'goal' && now - this.overlay.t0 < this.overlay.dur;
