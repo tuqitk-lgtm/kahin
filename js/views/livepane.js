@@ -7,6 +7,7 @@ import { LiveFeed, liveStats, momentum, inPlay, TYPE_TR } from '../live.js';
 import { PitchAnimator } from '../pitchanim.js';
 import { esc, pct, settings, toast } from '../ui.js';
 import { APP_VERSION, hasPitchData } from '../config.js';
+import { findFotmobId, getFmDetail, fmBlock } from '../fmdetail.js';
 
 const POLL_MS = 10000;
 const SB = 'https://site.web.api.espn.com/apis/site/v2/sports/soccer';
@@ -18,6 +19,50 @@ export function createLive({ ctx, getRes, onScore }) {
   let anim = null, pane = null, timer = null, loaded = false, loadErr = null, playedIdx = -1, finished = !isLive;
   let speed = isLive ? 1 : 12, sinceUpdate = 0, statsMode = false, consecErr = 0;
   const H = s.home.short, A = s.away.short;
+
+  // ---------- FotMob analizi (baskı grafiği, gerçek şut konumları, xG) ----------
+  let fmId = null, fmData = null, fmTimer = null, fmActive = false, fmTried = false;
+  const fmSeen = new Set();
+  const shotKey = (x) => `${x.teamId}-${x.min}-${x.add || 0}-${Math.round(x.x)}-${Math.round(x.y)}`;
+  async function fmPoll() {
+    try {
+      if (!fmId && !fmTried) { fmTried = true; fmId = await findFotmobId({ home: s.home.name, away: s.away.name, kickoff: s.date }); }
+      if (fmId) {
+        const d = await getFmDetail(fmId);
+        if (d) {
+          const homeId = d.teams && d.teams[0] && d.teams[0].id;
+          const first = !fmData;
+          fmData = d;
+          // istatistik modunda: yeni şutlar sahada GERÇEK konumlarından canlandırılır
+          if (statsMode && isLive && anim) {
+            fmActive = true;
+            for (const sh of d.shots || []) {
+              const k = shotKey(sh);
+              if (fmSeen.has(k)) continue;
+              fmSeen.add(k);
+              if (first) continue;
+              const home = sh.teamId === homeId;
+              const x = ((home ? sh.x : 105 - sh.x) / 105) * 100, y = ((home ? sh.y : 68 - sh.y) / 68) * 100;
+              const gx = home ? 100 : 0, gy = sh.gy != null ? ((home ? sh.gy : 68 - sh.gy) / 68) * 100 : 50;
+              const type = sh.type === 'Goal' ? 'Shot On Target' : sh.onTarget ? 'Shot On Target' : sh.blocked ? 'Shot Blocked' : 'Shot Off Target';
+              anim.enqueue([{ id: 'fm' + k, type, home, minute: `${sh.min}'`, sec: 0, player: sh.player || '', x, y, x2: sh.blocked ? x + (home ? 4 : -4) : gx, y2: sh.blocked ? y : gy, shot: true }]);
+            }
+          } else (d.shots || []).forEach((sh) => fmSeen.add(shotKey(sh)));
+          renderFm();
+        }
+      }
+    } catch { /* FotMob verisi yoksa sessizce devam */ }
+    clearTimeout(fmTimer);
+    if (isLive && !finished) fmTimer = setTimeout(fmPoll, 45000);
+  }
+  function renderFm() {
+    const box = pane && pane.querySelector('#lv-fm');
+    if (!box || !fmData) return;
+    box.innerHTML = fmBlock(fmData, H, A);
+    // FotMob baskı grafiği varsa kendi tahmini grafiğimizi gizle (çift göstermeyelim)
+    const mom = pane.querySelector('#lv-mom');
+    if (mom && (fmData.momentum || []).length > 2) mom.closest('.card').style.display = 'none';
+  }
 
   // ---------- SAHA modu: gerçek saatine göre sabit tamponla oynatma ----------
   // ESPN olayları ~dakikada bir parti halinde yayınlar; her olayı gerçek saatinde, gecikmeli oynatırız (TV yayını gibi).
@@ -95,8 +140,11 @@ export function createLive({ ctx, getRes, onScore }) {
     for (const [k, home] of [['h', true], ['a', false]]) {
       const d = (f) => Math.max(0, cur[k][f] - prev[k][f]);
       const on = d('onT'), off = Math.max(0, d('shots') - on);
-      for (let i = 0; i < off; i++) out.push(synth('Shot Off Target', home, m, [80, 50], [100, 38]));
-      for (let i = 0; i < on; i++) out.push(synth('Shot On Target', home, m, [86, 50], [99, 50]));
+      // FotMob verisi geliyorsa şutlar gerçek konumlarıyla oradan canlandırılır; yoksa temsili konum
+      if (!fmActive) {
+        for (let i = 0; i < off; i++) out.push(synth('Shot Off Target', home, m, [80, 50], [100, 38]));
+        for (let i = 0; i < on; i++) out.push(synth('Shot On Target', home, m, [86, 50], [99, 50]));
+      }
       for (let i = 0; i < d('corners'); i++) out.push(synth('Corner Awarded', home, m, [99, 2]));
       for (let i = 0; i < d('fouls'); i++) out.push(synth('Foul', home, m, [40, 50])); // faul yapan takım, kendi yarı sahasında (temsili)
     }
@@ -216,6 +264,7 @@ export function createLive({ ctx, getRes, onScore }) {
       <div class="lv-legend"><span><i style="background:var(--home)"></i>${esc(H)} → hücum yönü</span><span>← ${esc(A)}<i style="background:var(--away)"></i></span></div>
     </div>
     <div class="card"><h3>${isLive ? 'Canlı Kazanma Olasılığı' : 'O Andaki Kazanma Olasılığı'} <span class="hint">kalan süre · ${settings.sims.toLocaleString('tr-TR')} sim.</span></h3><div id="lv-prob"></div></div>
+    <div id="lv-fm"></div>
     <div class="card"><h3>Baskı Grafiği <span class="hint" id="lv-momhint">3 dk dilimler</span></h3><div id="lv-mom"></div></div>
     <div class="card"><h3>İstatistikler <span class="hint" id="lv-sthint">olay verisinden</span></h3><div id="lv-stats"></div></div>
     <div class="card"><h3>Maçın Olayları</h3><div id="lv-events"></div></div>
@@ -224,6 +273,7 @@ export function createLive({ ctx, getRes, onScore }) {
 
   async function mount(p) {
     pane = p;
+    if (fmData) renderFm(); else fmPoll();
     const cv = pane.querySelector('#lv-cv');
     anim = new PitchAnimator(cv, { homeName: H, awayName: A, onPlay: (pl) => onPlay(pl) });
     anim.mode = isLive ? 'live' : 'replay';
@@ -235,7 +285,7 @@ export function createLive({ ctx, getRes, onScore }) {
     if (statsMode) {
       const modeEl = pane.querySelector('#lv-mode');
       modeEl.hidden = false;
-      modeEl.innerHTML = `📊 <b>Canlı istatistik modu.</b> ESPN bu ligde pas pas konum verisi yayınlamıyor. Sahada şut, isabetli şut, korner, faul, gol ve kartlar gerçek canlı istatistik değişimlerinden gösterilir; topa sahip olan takımın baskı bölgesi gerçek topla oynama yüzdesindendir. Şut ve korner konumları temsilidir.`;
+      modeEl.innerHTML = `📊 <b>Canlı istatistik modu.</b> ESPN bu ligde pas pas konum verisi yayınlamıyor. Sahada şut, korner, faul, gol ve kartlar gerçek canlı istatistik değişimlerinden gösterilir; topa sahip olan takımın baskı bölgesi gerçek topla oynama yüzdesindendir. FotMob verisi geldiğinde şutlar <b>gerçek konumlarından</b> gösterilir (yaklaşık 1–2 dk gecikmeyle); diğer konumlar temsilidir.`;
       pane.querySelector('#lv-sthint').textContent = isLive ? 'canlı skor tablosundan' : 'maç sonu';
       pane.querySelector('#lv-momhint').textContent = 'şut ve korner artışları';
       foot.textContent = 'Veri: ESPN canlı skor tablosu (10 sn\'de bir). İstatistik modunda gecikme yalnızca kaynağın kendi gecikmesidir.';
@@ -269,7 +319,7 @@ export function createLive({ ctx, getRes, onScore }) {
   }
 
   function unmount() { clearInterval(diagTimer); diagOpen = false; clearInterval(pumpTimer); if (anim) anim.destroy(); anim = null; pane = null; }
-  function destroy() { unmount(); clearTimeout(timer); clearTimeout(sbTimer); finished = true; document.removeEventListener('visibilitychange', onVis); }
+  function destroy() { unmount(); clearTimeout(timer); clearTimeout(sbTimer); clearTimeout(fmTimer); finished = true; document.removeEventListener('visibilitychange', onVis); }
 
   function onPlay(p) {
     const idx = feed.plays.indexOf(p);

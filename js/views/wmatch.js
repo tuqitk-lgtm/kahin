@@ -5,12 +5,13 @@ import { impliedProbs, fitLambdasToMarket } from '../model.js';
 import { runSimulation, hashSeed } from '../sim.js';
 import { inPlay } from '../live.js';
 import { PitchAnimator } from '../pitchanim.js';
+import { findFotmobId, getFmDetail, fmBlock } from '../fmdetail.js';
 import { esc, pct, dec, fairOdds, fmtTime, fmtDay, icon, monoHTML, toast, settings } from '../ui.js';
 
-let el, key, rec, alive = false, timer = null, anim = null, lastScore = null, lam = null, sim = null;
+let el, key, rec, alive = false, timer = null, anim = null, lastScore = null, lam = null, sim = null, fmId = null, fmData = null, fmAt = 0;
 
 export function mount(element, p) {
-  el = element; key = p.key; alive = true; rec = null; anim = null; lastScore = null; lam = null; sim = null;
+  el = element; key = p.key; alive = true; rec = null; anim = null; lastScore = null; lam = null; sim = null; fmId = null; fmData = null; fmAt = 0;
   el.innerHTML = `<div class="navbar"><button class="iconbtn" id="w-back" aria-label="Geri">${icon.back}</button><div class="t" id="w-title">Maç</div><button class="iconbtn" id="w-refresh" aria-label="Yenile">${icon.refresh}</button></div>
     <div id="w-hero"><div class="hero" style="min-height:160px"></div></div><div id="w-body"><div class="card sk"><div class="sk-line w60"></div><div class="sk-line w80"></div></div></div>`;
   el.querySelector('#w-back').addEventListener('click', () => window.kahinBack());
@@ -34,6 +35,7 @@ async function start() {
   }
   if (!alive) return;
   renderHero(); renderBody();
+  loadFm();
   if (rec.state === 'in' || rec.state === 'pre') schedule();
 }
 
@@ -57,6 +59,7 @@ async function tick(manual) {
     }
     lastScore = sc ? { ...sc } : lastScore;
     renderHero(); updateLive();
+    if (manual || Date.now() - fmAt > 45000) loadFm();
     if (manual) toast('Güncellendi');
   } catch { if (manual) toast('Bağlantı yok, tekrar denenecek'); }
   btn.classList.remove('spin');
@@ -103,6 +106,7 @@ function renderBody() {
   } else {
     out += `<div class="card"><h3>Tahmin</h3><p class="p-txt">Bu maç için iddaa oranı ve Kahin'in takım geçmişi verisi yok; dürüst bir olasılık üretmek için yeterli veri bulunmuyor. Tam analiz (model, kadro, H2H, canlı saha) ESPN kapsamındaki 46 ligde yapılır.</p></div>`;
   }
+  out += `<div id="w-fm"></div>`;
   out += `<div class="card"><h3>Kaynak</h3><table class="tbl"><tr><td class="dim">Veri kaynakları</td><td>${esc(rec.sources.join(', '))}</td></tr><tr><td class="dim">Lig</td><td>${esc(rec.league)}</td></tr><tr><td class="dim">Ülke</td><td>${esc(rec.country)}</td></tr><tr><td class="dim">Başlama</td><td>${esc(fmtTime(rec.kickoff))}</td></tr></table></div>`;
   body.innerHTML = out;
   const cv = el.querySelector('#w-cv');
@@ -112,6 +116,23 @@ function renderBody() {
     anim.statsInfo = { text: live ? `${rec.detail || ''} · skor ${rec.score ? rec.score.h + '-' + rec.score.a : ''}` : `Maç sonu ${rec.score ? rec.score.h + '-' + rec.score.a : ''}` };
   }
   updateLive();
+}
+
+async function loadFm() {
+  fmAt = Date.now();
+  if (rec.state === 'pre' || rec.state === 'postponed') return;
+  try {
+    if (!fmId) fmId = (rec.fm && rec.fm.id) || await findFotmobId({ home: rec.home, away: rec.away, kickoff: rec.kickoff });
+    const d = fmId ? await getFmDetail(fmId) : null;
+    if (d) fmData = d;
+  } catch { /* yoksa gösterme */ }
+  const box = el && el.querySelector('#w-fm');
+  if (box && fmData) {
+    box.innerHTML = fmBlock(fmData, rec.home, rec.away);
+    const m = el.querySelector('.lv-mode');
+    const parts = [(fmData.momentum || []).length > 2 && 'baskı grafiği', (fmData.shots || []).length && 'şut haritası', (fmData.stats || []).length && 'detaylı istatistik'].filter(Boolean);
+    if (m) m.innerHTML = `📡 <b>Canlı mod.</b> Skor ve dakika ${esc(rec.sources.join(' + '))} kaynağından 20 sn'de bir${parts.length ? `; ${parts.join(', ')} FotMob'dan ~1–2 dk gecikmeyle gelir` : ''}. Goller sahada canlandırılır.`;
+  }
 }
 
 function updateLive() {

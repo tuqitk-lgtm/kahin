@@ -1,8 +1,8 @@
 // Kahin service worker — uygulama kabuğunu önbelleğe alır (çevrimdışı açılış). Veri çağrıları uygulama içinde önbelleklenir.
-const VERSION = 'kahin-v1.3.0';
+const VERSION = 'kahin-v1.4.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/api.js', 'js/config.js', 'js/model.js', 'js/sim.js', 'js/sim.worker.js', 'js/analysis.js', 'js/backtest.js', 'js/ui.js', 'js/engine.js', 'js/live.js', 'js/pitchanim.js', 'js/world.js',
+  'js/app.js', 'js/api.js', 'js/config.js', 'js/model.js', 'js/sim.js', 'js/sim.worker.js', 'js/analysis.js', 'js/backtest.js', 'js/ui.js', 'js/engine.js', 'js/live.js', 'js/pitchanim.js', 'js/world.js', 'js/fmdetail.js',
   'js/views/matches.js', 'js/views/match.js', 'js/views/table.js', 'js/views/karne.js', 'js/views/settings.js', 'js/views/livepane.js', 'js/views/wmatch.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.png',
 ];
