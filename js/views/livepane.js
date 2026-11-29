@@ -3,7 +3,7 @@ import { LiveFeed, liveStats, momentum, inPlay, TYPE_TR } from '../live.js';
 import { PitchAnimator } from '../pitchanim.js';
 import { esc, pct, settings } from '../ui.js';
 
-const POLL_MS = 12000;
+const POLL_MS = 10000;
 
 export function createLive({ ctx, getRes, onScore }) {
   const s = ctx.sum;
@@ -11,9 +11,39 @@ export function createLive({ ctx, getRes, onScore }) {
   const feed = new LiveFeed(ctx.slug, ctx.id, s.home.id);
   let anim = null, pane = null, timer = null, loaded = false, loadErr = null, playedIdx = -1, finished = !isLive;
   let speed = isLive ? 1 : 12, sinceUpdate = 0;
+  // Canlı tempo: ESPN olayları ~dakikada bir parti halinde yayınlar. Maçı sabit bir gecikmeyle,
+  // her olayı gerçek saatinde oynatırız (TV yayını gibi) — partiler arasında donma olmaz.
+  let delay = 45000, pumpTimer = null;
+  const dispatched = new Set();
+  const newestWall = (arr) => arr.reduce((m, p) => (p.wall && p.wall > m ? p.wall : m), 0);
+  function adaptDelay(arr, initial) {
+    if (initial) {
+      // ilk tampon: verinin gecikmesi + ~95 sn (ESPN partileri 60–110 sn arayla gelebilir; ölçümle belirlendi)
+      const w = newestWall(arr);
+      if (w) delay = Math.min(180000, Math.max(60000, Date.now() - w + 95000));
+      return;
+    }
+    // yeni partinin EN ESKİ olayı oynatma noktasının gerisinde kaldıysa tamponu büyüt (bir daha boşluğa düşmesin)
+    const walls = arr.map((p) => p.wall).filter(Boolean);
+    if (!walls.length) return;
+    const need = Date.now() - Math.min(...walls) + 8000;
+    if (need > delay) delay = Math.min(180000, need);
+  }
+  function pump() {
+    if (!anim) return;
+    const head = Date.now() - delay;
+    for (const p of feed.plays) {
+      if (dispatched.has(p.id)) continue;
+      if (p.wall && p.wall > head) break;
+      dispatched.add(p.id);
+      anim.enqueue([p]);
+    }
+    const dl = pane && pane.querySelector('#lv-delay');
+    if (dl) dl.textContent = `≈${Math.round(delay / 1000)} sn gecikmeli`;
+  }
   const H = s.home.short, A = s.away.short;
 
-  const loadP = feed.loadAll().then(() => { loaded = true; if (isLive) schedule(); }).catch((e) => { loadErr = e; });
+  const loadP = feed.loadAll().then(() => { loaded = true; if (isLive) { adaptDelay(feed.plays, true); schedule(); } }).catch((e) => { loadErr = e; });
 
   function schedule() {
     clearTimeout(timer);
@@ -22,12 +52,10 @@ export function createLive({ ctx, getRes, onScore }) {
       try {
         const fresh = await feed.poll();
         if (fresh.length) {
-          if (anim) anim.enqueue(fresh);
+          adaptDelay(fresh, false);
           if (fresh.some((p) => /end regular|full time/i.test(p.type))) finished = true;
-          const st = liveStats(feed.plays);
-          onScore && onScore(st.score, lastMinute(feed.plays));
-          if (pane && !anim) refreshPanels(feed.plays.length - 1);
-          if (pane && anim && anim.pending === 0) refreshPanels(feed.plays.length - 1);
+          // skor ve paneller sahadaki oynatmayla birlikte ilerler (onPlay); sekme kapalıysa skoru yine güncelle
+          if (!anim) { const st = liveStats(feed.plays); onScore && onScore(st.score, lastMinute(feed.plays)); }
         }
       } catch { /* ağ hatası: sonraki turda dene */ }
       schedule();
@@ -37,7 +65,7 @@ export function createLive({ ctx, getRes, onScore }) {
   function html() {
     return `<div class="card livecard">
       <div class="lv-head">
-        <div class="lv-st">${isLive ? '<span class="livedot"></span><b>CANLI</b>' : '<b>MAÇ TEKRARI</b>'}<span id="lv-min"></span></div>
+        <div class="lv-st">${isLive ? '<span class="livedot"></span><b>CANLI</b>' : '<b>MAÇ TEKRARI</b>'}<span id="lv-min"></span>${isLive ? '<small class="lv-delay" id="lv-delay"></small>' : ''}</div>
         <div class="lv-sc"><span>${esc(H)}</span><b id="lv-score">–</b><span>${esc(A)}</span></div>
       </div>
       <div class="pitchwrap"><canvas id="lv-cv"></canvas><div class="lv-load" id="lv-load">Olay verisi yükleniyor…</div></div>
@@ -53,7 +81,7 @@ export function createLive({ ctx, getRes, onScore }) {
     <div class="card"><h3>Baskı Grafiği <span class="hint">3 dk dilimler · rakip yarı sahada olay</span></h3><div id="lv-mom"></div></div>
     <div class="card"><h3>İstatistikler <span class="hint">olay verisinden</span></h3><div id="lv-stats"></div></div>
     <div class="card"><h3>Maçın Olayları</h3><div id="lv-events"></div></div>
-    <div class="foot" style="margin-top:8px">Top, maçtaki gerçek pas, şut ve müdahalelerin saha koordinatlarıyla hareket eder. Veri: ESPN olay akışı (Stats Perform). Canlıda ~10–30 sn gecikme olabilir.</div>`;
+    <div class="foot" style="margin-top:8px">Top, maçtaki gerçek pas, şut ve müdahalelerin saha koordinatlarıyla hareket eder. Veri: ESPN olay akışı (Stats Perform). Canlı yayın, olayların kesintisiz akması için yaklaşık 1,5–2 dk geriden ve gerçek temposunda oynatılır; sahadaki duraksamalar maçın kendi duraksamalarıdır.</div>`;
   }
 
   async function mount(p) {
@@ -71,18 +99,19 @@ export function createLive({ ctx, getRes, onScore }) {
     }
     ld.remove();
     if (isLive) {
-      // son ~16 olayı oynat, sonra canlı akışı takip et
-      const start = Math.max(0, feed.plays.length - 16);
-      playedIdx = start - 1;
-      anim.enqueue(feed.plays.slice(start));
+      // oynatma noktasından ~12 sn öncesine kadarki olayları atla; oradan itibaren gerçek tempoda oynat
+      const skipBefore = Date.now() - delay - 12000;
+      feed.plays.forEach((p, i) => { if (!p.wall || p.wall <= skipBefore) { dispatched.add(p.id); playedIdx = i; } });
+      if (dispatched.size === feed.plays.length) { const k = Math.max(0, feed.plays.length - 8); feed.plays.slice(k).forEach((p) => dispatched.delete(p.id)); playedIdx = k - 1; }
+      clearInterval(pumpTimer); pumpTimer = setInterval(pump, 200); pump();
     } else {
       renderGoals();
       seek(0);
     }
-    refreshPanels(isLive ? feed.plays.length - 1 : 0);
+    refreshPanels(isLive ? Math.max(0, playedIdx) : 0);
   }
 
-  function unmount() { if (anim) anim.destroy(); anim = null; pane = null; }
+  function unmount() { clearInterval(pumpTimer); if (anim) anim.destroy(); anim = null; pane = null; }
   function destroy() { unmount(); clearTimeout(timer); finished = true; }
 
   function onPlay(p) {
@@ -96,6 +125,7 @@ export function createLive({ ctx, getRes, onScore }) {
     }
     const mn = pane.querySelector('#lv-min'); if (mn) mn.textContent = ' · ' + p.minute;
     const sc = pane.querySelector('#lv-score'); if (sc && p.hs != null) sc.textContent = `${p.hs} - ${p.as}`;
+    if (isLive && p.hs != null && onScore) onScore({ h: p.hs, a: p.as }, Math.min(95, Math.floor(p.sec / 60)));
     const seekEl = pane.querySelector('#lv-seek');
     if (seekEl && !seekEl._drag) seekEl.value = Math.round((playedIdx / Math.max(1, feed.plays.length - 1)) * 100);
     if (++sinceUpdate >= 8 || p.goal || p.red) { sinceUpdate = 0; refreshPanels(playedIdx); }

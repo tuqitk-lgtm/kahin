@@ -91,6 +91,7 @@ export class PitchAnimator {
   next(now) {
     const p = this.queue.shift();
     if (!p) return false;
+    this.lastAt = now; this.lastType = p.type;
     this.onPlay && this.onPlay(p);
     const col = p.home == null ? [255, 255, 255] : p.home ? HOME : AWAY;
     if (p.goal) {
@@ -227,6 +228,21 @@ export class PitchAnimator {
       c.fillStyle = rgba(col, 1); roundRect(c, a.home ? x + w - 4 : x, y, 4, 34, 2); c.fill();
       c.font = '800 10px -apple-system, system-ui, sans-serif'; c.fillStyle = a.level === 2 ? '#ffcd56' : rgba(col, 1); c.fillText(txt, x + 10, y + 14);
       c.font = '650 10px -apple-system, system-ui, sans-serif'; c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillText(team, x + 10, y + 27);
+    }
+    // canlıda olay yoksa: maçın durduğunu göster (donmuş görünmesin)
+    if (this.mode === 'live' && this.lastAt && !this.seg && !this.overlay && now - this.lastAt > 4500) {
+      const t = this.lastType || '';
+      const msg = /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
+        : /goal kick/i.test(t) ? 'Kale vuruşu hazırlığı' : /substitution/i.test(t) ? 'Oyuncu değişikliği' : /delay|injury/i.test(t) ? 'Oyun durdu' : /halftime|end/i.test(t) ? 'Devre arası' : 'Oyun sürüyor';
+      c.font = '700 11px -apple-system, system-ui, sans-serif';
+      const w = c.measureText(msg).width + 26, x = (this.W - w) / 2, y = this.H - 30;
+      const a = 0.55 + 0.25 * Math.sin(now / 400);
+      c.fillStyle = `rgba(5,10,18,${0.7})`; roundRect(c, x, y, w, 22, 11); c.fill();
+      c.fillStyle = `rgba(255,205,86,${a})`; c.beginPath(); c.arc(x + 11, y + 11, 3, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillText(msg, x + 18, y + 15);
+      // top nefes alır
+      const r = 6 + 4 * ((now / 1200) % 1);
+      c.strokeStyle = `rgba(255,255,255,${0.4 * (1 - ((now / 1200) % 1))})`; c.lineWidth = 1.2; c.beginPath(); c.arc(X, Y, r, 0, Math.PI * 2); c.stroke();
     }
     // parçacıklar
     this.particles = this.particles.filter((p) => p.life > 0);

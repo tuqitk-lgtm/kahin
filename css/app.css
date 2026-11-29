@@ -394,6 +394,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .lv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 4px 10px; }
 .lv-st { font-size: 12px; letter-spacing: .08em; color: var(--a1); display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 .lv-st span#lv-min { color: var(--text2); letter-spacing: 0; font-weight: 700; }
+.lv-delay { margin-left: 6px; padding: 2px 6px; border-radius: 6px; background: var(--card2); color: var(--muted); font-size: 10.5px; letter-spacing: 0; font-weight: 700; }
 .lv-sc { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text2); min-width: 0; }
 .lv-sc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
 .lv-sc b { font-size: 18px; font-weight: 850; color: var(--text); font-variant-numeric: tabular-nums; }

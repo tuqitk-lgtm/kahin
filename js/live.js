@@ -18,6 +18,9 @@ export const TYPE_TR = {
   'Chance Missed': 'Pozisyon kaçtı', 'Assists Shot': 'Şut pası', 'Penalty Won': 'Penaltı kazanıldı', 'Penalty Conceded': 'Penaltıya sebep oldu',
   'Error': 'Hata', 'Good Skill': 'Beceri', 'Shield Ball Opp': 'Topu korudu', 'Contentious Decision': 'Tartışmalı karar',
   'Video Assistant Referee': 'VAR incelemesi', 'Start Extra Time': 'Uzatma başladı',
+  'Temp Save': 'Kurtarış', 'Blocked Shot': 'Şut engellendi', 'Post': 'Direk', 'Hit Woodwork': 'Direk', 'Missed Shot': 'Auta giden şut',
+  'Goalkeeper Save': 'Kurtarış', 'Dangerous Play': 'Tehlikeli oyun', 'Unsporting Behaviour': 'Sportmenliğe aykırı', 'Injury': 'Sakatlık',
+  'Delay Over': 'Oyun devam ediyor', 'End Half': 'Devre sonu', 'End Game': 'Maç sona erdi', 'Corner': 'Korner', 'Penalty Awarded': 'Penaltı',
 };
 
 function normalize(x, homeId) {
@@ -32,6 +35,7 @@ function normalize(x, homeId) {
     period: (x.period && x.period.number) || 1, sec: (x.clock && x.clock.value) || 0, minute: (x.clock && x.clock.displayValue) || '',
     goal: !!x.scoringPlay, ownGoal: !!x.ownGoal, red: !!x.redCard || /red card/i.test(typeText), yellow: !!x.yellowCard && !/red/i.test(typeText),
     hs: x.homeScore, as: x.awayScore,
+    wall: x.wallclock ? Date.parse(x.wallclock) : null, // olayın gerçek saati (canlı tempo için)
     player: (x.shortText || '').replace(typeText, '').trim(),
     jersey: x.participants && x.participants[0] && x.participants[0].jersey,
     text: x.text || '',
@@ -53,7 +57,8 @@ export class LiveFeed {
   }
   url(q) { return `${CORE}/${this.slug}/events/${this.id}/competitions/${this.id}/plays?${q}`; }
   async fetchJSON(u) {
-    const r = await fetch(u);
+    // no-cache: sunucunun 'stale-while-revalidate' izniyle eski yanıt gelmesin, her yoklamada tazelensin
+    const r = await fetch(u, { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
