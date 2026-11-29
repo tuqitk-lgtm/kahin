@@ -127,7 +127,11 @@ export function createLive({ ctx, getRes, onScore }) {
       cur.detailsInit = true;
       snap = cur;
       hist.push({ min: cur.min, h: { ...cur.h }, a: { ...cur.a } });
-      if (anim) { anim.statsInfo = { poss: cur.h.poss }; const dom = cur.h.poss - 0.5; anim.attack = { home: dom >= 0, level: Math.abs(dom) > 0.12 ? 1 : 0, t: performance.now() }; }
+      if (hist.length > 1) { const p0 = hist[hist.length - 2]; if (['shots', 'onT', 'corners', 'fouls'].some((k) => cur.h[k] !== p0.h[k] || cur.a[k] !== p0.a[k])) diag.statChanges++; }
+      // son 5 dakikadaki şutlar (sahadaki gösterge için)
+      const base = hist.find((x) => x.min >= cur.min - 5) || hist[0];
+      const last5 = { h: cur.h.shots - base.h.shots, a: cur.a.shots - base.a.shots, span: Math.max(1, cur.min - base.min) };
+      if (anim) { anim.statsInfo = { poss: cur.h.poss, last5 }; const dom = cur.h.poss - 0.5; anim.attack = { home: dom >= 0, level: Math.abs(dom) > 0.12 ? 1 : 0, t: performance.now() }; }
       onScore && onScore(cur.score, cur.min);
       if (pane) refreshStatsMode();
       if (cur.state === 'post') finished = true;
@@ -158,7 +162,7 @@ export function createLive({ ctx, getRes, onScore }) {
   });
 
   // ---------- Tanı ölçümleri ----------
-  const diag = { start: Date.now(), polls: 0, errors: 0, lastErr: '', lastPollAt: 0, lastFreshAt: 0, batches: [], lastPlayAt: 0, maxIdle: 0, idleOver10: 0, played: 0, hidden: 0 };
+  const diag = { statChanges: 0, start: Date.now(), polls: 0, errors: 0, lastErr: '', lastPollAt: 0, lastFreshAt: 0, batches: [], lastPlayAt: 0, maxIdle: 0, idleOver10: 0, played: 0, hidden: 0 };
   let diagOpen = false, diagTimer = null;
   const onVis = () => {
     if (document.hidden) { diag.hidden++; return; }
@@ -404,6 +408,11 @@ export function createLive({ ctx, getRes, onScore }) {
       ['Ağ hatası', diag.errors ? `${diag.errors} (${diag.lastErr})` : 'yok'],
       ['Arka plana alındı', diag.hidden + ' kez'],
       ['Açık kalma süresi', Math.round((now - diag.start) / 1000) + ' sn'],
+      ...(statsMode && snap ? [
+        ['Skor tablosu (anlık)', `${snap.clock} · ${snap.score.h}-${snap.score.a} · top %${Math.round(snap.h.poss * 100)}-%${Math.round(snap.a.poss * 100)}`],
+        ['Şut / isabet / korner / faul', `${snap.h.shots}-${snap.a.shots} / ${snap.h.onT}-${snap.a.onT} / ${snap.h.corners}-${snap.a.corners} / ${snap.h.fouls}-${snap.a.fouls}`],
+        ['İstatistik değişimi', `${diag.statChanges} kez (${sbEvents.length} saha olayı)`],
+      ] : []),
     ];
   }
   function renderDiag() {
