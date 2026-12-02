@@ -105,9 +105,15 @@ function fmRow(l, m) {
     country: CC_TR[l.ccode] || l.ccode || '', league: l.name || '', odds: null,
   };
 }
+// FotMob Aralık 2026'da API'sine kimlik doğrulama ekledi (401). Kapalıysa oturum boyunca tekrar deneme;
+// uygulama Maçkolik + ESPN ile çalışmaya devam eder. Erişim yeniden açılırsa kendiliğinden geri gelir.
+let fotmobClosed = false;
+export const isFotmobClosed = () => fotmobClosed;
 export async function fetchFotmob(istYmd, { force = false } = {}) {
+  if (fotmobClosed) return [];
   return cached(`fm:${istYmd}`, 20e3, async () => {
     const r = await fetch(`${FM}?date=${istYmd.replace(/-/g, '')}&timezone=Europe%2FIstanbul&ccode3=TUR`, { cache: 'no-cache' });
+    if (r.status === 401 || r.status === 403) { fotmobClosed = true; return []; }
     if (!r.ok) throw new Error('FotMob ' + r.status);
     const j = await r.json();
     return (j.leagues || []).flatMap((l) => (l.matches || []).map((m) => fmRow(l, m))).filter((x) => x.kickoff && x.home);

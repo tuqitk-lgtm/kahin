@@ -1,7 +1,7 @@
 // Kahin — Maçlar ekranı: tarih şeridi, lig filtreleri, maç kartları, model mini olasılıkları.
 import { LEAGUES, leagueBySlug, hasPitchData } from '../config.js';
 import { getMatchesForDay, pool } from '../api.js';
-import { fetchMackolik, fetchFotmob, mergeDay, rememberWorld } from '../world.js';
+import { fetchMackolik, fetchFotmob, mergeDay, rememberWorld, isFotmobClosed } from '../world.js';
 import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, monoHTML, formPills, skeletonCards, emptyState, pct, dec } from '../ui.js';
 import { peekRatings, getRatings } from '../engine.js';
 import { baseLambdas, scoreMatrix, outcome1x2 } from '../model.js';
@@ -127,7 +127,8 @@ function renderWorld(res, mk, fm) {
   if (live) all = all.filter((o) => o.state === 'in');
   state.anyLive = all.some((o) => o.state === 'in');
   state.data = null;
-  const srcOk = ['ESPN', mk ? 'Maçkolik' : null, fm ? 'FotMob' : null].filter(Boolean);
+  const srcOk = ['ESPN', mk ? 'Maçkolik' : null, fm && fm.length ? 'FotMob' : null].filter(Boolean);
+  const srcMissing = !mk || (!fm && !isFotmobClosed()); // FotMob'un kasıtlı kapanması uyarı sayılmaz
   if (!all.length) {
     list.innerHTML = live ? emptyState('Şu an canlı maç yok', 'Dünyadaki hiçbir ligde şu anda oynanan maç bulunmuyor. Maç başladığında burada görünür.', '📡')
       : emptyState('Bu tarihte maç yok', 'Kaynaklarda bu gün için maç bulunamadı.', '🗓️');
@@ -144,7 +145,7 @@ function renderWorld(res, mk, fm) {
   }
   const gs = [...groups.values()].sort((a, b) => cRank(a.country) - cRank(b.country) || a.country.localeCompare(b.country, 'tr') || tier(a) - tier(b) || a.league.localeCompare(b.league, 'tr'));
   const nCountry = new Set(all.map((o) => o.country)).size;
-  list.innerHTML = `<div class="wsum">${all.length} maç · ${nCountry} ülke · kaynak: ${srcOk.join(' + ')}${srcOk.length < 3 ? ' <b>(bir kaynağa ulaşılamadı)</b>' : ''}</div>` +
+  list.innerHTML = `<div class="wsum">${all.length} maç · ${nCountry} ülke · kaynak: ${srcOk.join(' + ')}${srcMissing ? ' <b>(bir kaynağa ulaşılamadı)</b>' : ''}</div>` +
     gs.map((g) => `<div class="section-title">${g.flag ? `<span class="flag">${g.flag}</span>` : ''}${esc(g.league || g.country)}<span class="c">${esc(g.country)}</span></div>` +
       g.items.sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((o) => (o.espn ? card(o.espn) : worldCard(o))).join('')).join('');
   updateMini();
