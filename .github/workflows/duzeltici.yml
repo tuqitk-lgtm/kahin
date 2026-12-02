@@ -1,0 +1,143 @@
+name: kahin-duzeltici
+# Kahin'i bilgisayar kapalıyken de onaran otomatik düzeltici.
+#  1) "izle": kahin-proxy'nin saatlik sağlık raporunu 15 dk'da bir okur (~5,5 saat boyunca).
+#  2) Gerçek bir HATA görürse (ve son 6 saatte düzeltme denenmediyse) "duzelt" işini başlatır:
+#     Claude Code (kullanıcının Claude aboneliğiyle, CLAUDE_CODE_OAUTH_TOKEN) sorunu teşhis eder, düzeltir, yayınlar.
+#  3) İş kendini yeniden başlatır (GitHub'ın zamanlayıcısı gecikmeli olduğu için). Cron yalnızca yedektir.
+on:
+  workflow_dispatch:
+    inputs:
+      zorla:
+        description: 'Rapor temiz olsa bile düzelticiyi bir kez çalıştır (test)'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '35 */6 * * *'
+permissions:
+  contents: write
+  pages: write
+  actions: write
+concurrency:
+  group: kahin-duzeltici
+  cancel-in-progress: false
+jobs:
+  izle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    outputs:
+      gerek: ${{ steps.dongu.outputs.gerek }}
+      neden: ${{ steps.dongu.outputs.neden }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: dongu
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ZORLA: ${{ github.event.inputs.zorla }}
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, subprocess, time, datetime
+          def api(path):
+              out = subprocess.run(['gh', 'api', path], capture_output=True, text=True)
+              return json.loads(out.stdout) if out.returncode == 0 else None
+          def dosya(name):
+              j = api(f'repos/tuqitk-lgtm/kahin-proxy/contents/{name}?ref=saglik')
+              return base64.b64decode(j['content']).decode() if j else None
+          def son_duzeltme_saat():
+              try:
+                  t = open('.kahin/son-duzeltme.txt').read().strip()
+                  return (time.time() - datetime.datetime.fromisoformat(t.replace('Z', '+00:00')).timestamp()) / 3600
+              except Exception:
+                  return 999
+          def yaz(gerek, neden):
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                  f.write(f'gerek={gerek}\n'); f.write(f'neden={neden[:300]}\n')
+              print('karar:', gerek, neden)
+          if os.environ.get('ZORLA') == 'true':
+              yaz('true', 'elle test çalıştırması'); raise SystemExit
+          bitis = time.time() + 5.4 * 3600
+          while time.time() < bitis:
+              try:
+                  rapor = json.loads(dosya('rapor.json') or '{}')
+                  zaman = (dosya('zaman.txt') or '').strip()
+                  yas = (time.time() - datetime.datetime.fromisoformat(zaman.replace('Z', '+00:00')).timestamp()) / 60 if zaman else 9999
+                  hatalar = [f"{r['kontrol']}: {r['detay']}" for r in rapor.get('sonuclar', []) if r.get('durum') == 'HATA']
+                  print(f'{datetime.datetime.utcnow():%H:%M} rapor {int(yas)} dk önce, hata {len(hatalar)}')
+                  neden = ''
+                  if hatalar: neden = 'HATA: ' + ' | '.join(hatalar)
+                  elif yas > 180: neden = f'sağlık raporu {int(yas)} dk eski (kontrol iş akışı durmuş olabilir)'
+                  if neden:
+                      if son_duzeltme_saat() < 6:
+                          print('son 6 saatte düzeltme denendi, bekleniyor')
+                      else:
+                          yaz('true', neden); raise SystemExit
+              except SystemExit:
+                  raise
+              except Exception as e:
+                  print('okuma hatası', e)
+              time.sleep(900)
+          yaz('false', 'sorun yok')
+          EOF
+
+  duzelt:
+    needs: izle
+    if: needs.izle.outputs.gerek == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: tuqitk-lgtm/kahin-proxy
+          path: kahin-proxy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Claude Code kur
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Deneme zamanını kaydet (tekrar tekrar denemesin)
+        run: |
+          mkdir -p .kahin && date -u +%Y-%m-%dT%H:%M:%SZ > .kahin/son-duzeltme.txt
+          git config user.name kahin-duzeltici
+          git config user.email kahin-duzeltici@users.noreply.github.com
+          git add .kahin/son-duzeltme.txt && git commit -q -m "duzeltici: deneme kaydi" && git push -q || true
+      - name: Claude ile teşhis ve düzeltme
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEDEN: ${{ needs.izle.outputs.neden }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo "CLAUDE_CODE_OAUTH_TOKEN tanımlı değil; düzeltme atlandı." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          cat > /tmp/gorev.md <<'EOF'
+          Sen Kahin adlı iPhone maç analiz uygulamasının (PWA) otomatik düzelticisisin; GitHub Actions'ta, internete tam erişimle çalışıyorsun.
+          Kullanıcı (Türkçe konuşur) bozuk bir şey bulunduğunda kendisine sormadan düzeltilip yayına alınmasını istedi.
+
+          Bulunduğun klasör `tuqitk-lgtm/kahin` deposu = uygulamanın yayındaki dosyaları (index.html, sw.js, css/, js/, icons/).
+          main'e push edilen her şey GitHub Pages (https://tuqitk-lgtm.github.io/kahin/) ile yayınlanır.
+          `./kahin-proxy` = sağlık kontrol deposu (salt okunur kopya; tools/saglik.py, tools/ornek.py).
+          Veri kaynakları: ESPN (js/api.js, js/live.js) ve Maçkolik (js/world.js mkRow; alan sırası orada belgeli).
+          FotMob Aralık 2026'dan beri API'sini kimlik doğrulamaya kapattı (401) ve uygulamada KASITLI olarak devre dışı — onu düzeltmeye veya korumasını atlatmaya ÇALIŞMA.
+
+          Görev:
+          1. `python3 kahin-proxy/tools/saglik.py --repo .` çalıştır; tetikleyen neden ortam değişkeni NEDEN'de.
+          2. Kök nedeni bul: canlı veriyi curl/Python ile çekip incele, ilgili ayrıştırıcıyı düzelt. Bir kaynak tamamen kapandıysa uygulama diğer kaynakla çalışmaya devam etsin. Uydurma veri ÜRETME. Sorun geçiciyse (kaynak anlık çökmüş, maç yok) hiçbir şeyi değiştirme ve bunu yaz.
+          3. Kod değiştirdiysen: sw.js içindeki `kahin-vX.Y.Z` ve js/config.js `APP_VERSION` değerini bir yama sürümü artır; değişen her JS dosyasını `node --input-type=module --check < dosya` ile doğrula ve mantığı canlı veriyle küçük bir Node denemesinde test et.
+          4. `git add -A && git commit -m "Kahin X.Y.Z - <kısa Türkçe açıklama>" -m "Co-Authored-By: Claude <noreply@anthropic.com>" && git push`.
+          5. `gh api -X POST repos/tuqitk-lgtm/kahin/pages/builds` ile yayını başlat; 2-3 dk sonra https://tuqitk-lgtm.github.io/kahin/sw.js içinde yeni sürümü doğrula; saglik.py'yi tekrar çalıştır.
+          6. Sonunda 3-5 satırlık Türkçe özet yaz: ne bulundu, ne yapıldı, doğrulandı mı, yeni sürüm.
+          Kurallar: küçük ve odaklı değişiklik; çalışan özellikleri yeniden tasarlama; arayüz Türkçe; .github/ klasörüne ve git geçmişine dokunma; gizli anahtar okuma/yazdırma yok.
+          EOF
+          claude -p "$(cat /tmp/gorev.md)" --allowedTools "Bash,Read,Edit,Write,Glob,Grep" --max-turns 60 --output-format text | tee /tmp/ozet.txt
+          { echo "## Kahin düzeltici"; echo "Neden: $NEDEN"; echo; cat /tmp/ozet.txt; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p .kahin && cp /tmp/ozet.txt .kahin/son-duzeltme-ozet.txt
+          git pull -q --rebase || true
+          git add .kahin/son-duzeltme-ozet.txt && git commit -q -m "duzeltici: ozet" && git push -q || true
+
+  yeniden:
+    needs: [izle, duzelt]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kendini yeniden başlat
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run kahin-duzeltici -R "${GITHUB_REPOSITORY}" || echo "yeniden baslatilamadi, cron devralacak"
