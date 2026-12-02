@@ -7,6 +7,7 @@ import { inPlay } from '../live.js';
 import { PitchAnimator } from '../pitchanim.js';
 import { findFotmobId, getFmDetail, fmBlock } from '../fmdetail.js';
 import { esc, pct, dec, fairOdds, fmtTime, fmtDay, icon, monoHTML, toast, settings } from '../ui.js';
+import { macVar, macDegistir } from '../bildirim.js';
 
 let el, key, rec, alive = false, timer = null, anim = null, lastScore = null, lam = null, sim = null, fmId = null, fmData = null, fmAt = 0;
 
@@ -16,6 +17,13 @@ export function mount(element, p) {
     <div id="w-hero"><div class="hero" style="min-height:160px"></div></div><div id="w-body"><div class="card sk"><div class="sk-line w60"></div><div class="sk-line w80"></div></div></div>`;
   el.querySelector('#w-back').addEventListener('click', () => window.kahinBack());
   el.querySelector('#w-refresh').addEventListener('click', () => tick(true));
+  el.querySelector('#w-hero').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-wfav]') || !rec) return;
+    const f = favRef();
+    const on = macDegistir({ ...f, h: rec.home, d: rec.away, t: rec.kickoff });
+    toast(on ? '🔔 Maç takipte: başlama, goller ve sonuç bildirilecek' : 'Maç takibi kapatıldı');
+    renderHero();
+  });
   start();
 }
 export function destroy() { alive = false; clearTimeout(timer); if (anim) anim.destroy(); anim = null; }
@@ -72,8 +80,17 @@ function renderHero() {
   const mid = sc ? `<div class="score">${sc.h}<span style="opacity:.4;margin:0 6px">:</span>${sc.a}</div><div class="st ${live ? 'live' : ''}">${live ? '<span class="livedot"></span>' : ''}${esc(rec.detail || (post ? 'Maç Sonu' : ''))}</div>`
     : `<div class="kick">${fmtTime(rec.kickoff)}</div><div class="st">${rec.state === 'postponed' ? 'ERTELENDİ' : ''}</div>`;
   el.querySelector('#w-hero').innerHTML = `<div class="hero"><div class="meta"><b>${esc(fmtDay(rec.kickoff))}</b> · ${esc(rec.league)}</div>
-    <div class="row"><div class="tm">${monoHTML(rec.home)}<div class="n">${esc(rec.home)}</div></div><div class="mid">${mid}</div><div class="tm">${monoHTML(rec.away)}<div class="n">${esc(rec.away)}</div></div></div></div>`;
+    <div class="row"><div class="tm">${monoHTML(rec.home)}<div class="n">${esc(rec.home)}</div></div><div class="mid">${mid}</div><div class="tm">${monoHTML(rec.away)}<div class="n">${esc(rec.away)}</div></div></div>${wFav()}</div>`;
   el.querySelector('#w-title').innerHTML = `${esc(rec.home)} – ${esc(rec.away)}<small>${esc(rec.country)}</small>`;
+}
+
+// Bu maçı bildirim için takip et (Maçkolik kaydı varsa onunla; ESPN maçıysa ESPN ile)
+function favRef() { return rec.espn ? { s: 'e', l: rec.espn.slug, id: rec.espn.id } : rec.mk ? { s: 'mk', l: '', id: rec.mk.id } : null; }
+function wFav() {
+  const f = favRef();
+  if (!f || rec.state === 'post') return '';
+  const on = macVar(f.s, f.id);
+  return `<div class="favrow"><button class="favb ${on ? 'on' : ''}" data-wfav="1">🔔 ${on ? 'Takipte' : 'Maçı takip et'}</button></div>`;
 }
 
 function renderBody() {

@@ -8,6 +8,7 @@ import { createLive } from './livepane.js';
 import { kayitBul } from '../karneveri.js';
 import { KOD_AD, kodla, tuttu } from '../kayit.js';
 import { olasiliklar, iddaaOrani, ekle as kuponEkle, secimVar } from '../kupon.js';
+import { takimVar, macVar, takimDegistir, macDegistir } from '../bildirim.js';
 
 let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null, live = null, firstBody = true, kickTimer = null;
 const STEPS = [
@@ -109,8 +110,14 @@ function renderHero() {
       <div class="tm">${logoImg(s.home.logo, 'logo', s.home.name, 160)}<div class="n">${esc(s.home.name)}</div><div class="rec">${formPills(s.home.form)}</div></div>
       <div class="mid">${mid}</div>
       <div class="tm">${logoImg(s.away.logo, 'logo', s.away.name, 160)}<div class="n">${esc(s.away.name)}</div><div class="rec">${formPills(s.away.form)}</div></div>
-    </div></div>`;
+    </div>${favRow()}</div>`;
   el.querySelector('#d-title').innerHTML = `${esc(s.home.short)} – ${esc(s.away.short)}<small>${ctx.league.flag} ${esc(ctx.league.name)}</small>`;
+}
+function favRow() {
+  const s = ctx.sum;
+  const star = (t) => `<button class="favb ${takimVar(t.id) ? 'on' : ''}" data-favteam="${esc(t.id)}">${takimVar(t.id) ? '★' : '☆'} ${esc(t.short || t.name)}</button>`;
+  const done = s.status.state === 'post';
+  return `<div class="favrow">${star(s.home)}${done ? '' : `<button class="favb ${macVar('e', s.id) ? 'on' : ''}" data-favmatch="1">🔔 ${macVar('e', s.id) ? 'Takipte' : 'Maçı takip et'}</button>`}${star(s.away)}</div>`;
 }
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
@@ -170,6 +177,19 @@ function updateHeroScore(score, minute) {
 
 function onClick(e) {
   if (live && tab === 'canli' && live.onClick(e)) return;
+  const ft = e.target.closest('[data-favteam]');
+  if (ft) {
+    const t = [ctx.sum.home, ctx.sum.away].find((x) => x.id === ft.dataset.favteam);
+    const on = takimDegistir({ id: t.id, name: t.name, logo: t.logo });
+    toast(on ? `★ ${t.name} favorilere eklendi — tüm maçları bildirilecek` : `${t.name} favorilerden çıkarıldı`);
+    renderHero(); return;
+  }
+  if (e.target.closest('[data-favmatch]')) {
+    const s = ctx.sum;
+    const on = macDegistir({ s: 'e', l: ctx.slug, id: s.id, h: s.home.name, d: s.away.name, t: s.date });
+    toast(on ? '🔔 Maç takipte: ilk 11, goller ve sonuç bildirilecek' : 'Maç takibi kapatıldı');
+    renderHero(); return;
+  }
   const kb = e.target.closest('[data-kup]');
   if (kb && res) {
     const kod = kb.dataset.kup, s = ctx.sum;

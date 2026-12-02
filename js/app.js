@@ -6,6 +6,7 @@ import * as WMatch from './views/wmatch.js';
 import * as Table from './views/table.js';
 import * as Karne from './views/karne.js';
 import * as Kupon from './views/kupon.js';
+import { gunlukYenile } from './bildirim.js';
 import * as Settings from './views/settings.js';
 
 const stack = document.getElementById('stack');
@@ -141,3 +142,6 @@ window.kahinBack = () => { if (inAppNav && pushed) history.back(); else location
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+// kişisel bildirim tercihlerini günde bir kez servise yeniden bildir
+setTimeout(() => { try { gunlukYenile(); } catch {} }, 4000);

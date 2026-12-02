@@ -499,3 +499,8 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .kup-num { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--card2); border: 1px solid var(--stroke); color: var(--text); font: inherit; font-size: 16px; }
 .kup-st { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 8px; }
 .kup-st.w { background: rgba(34,225,161,.15); color: var(--a1); } .kup-st.l { background: rgba(255,93,108,.15); color: var(--red); } .kup-st.b { background: rgba(255,255,255,.08); color: var(--muted); }
+
+/* Favori takım / maç takibi */
+.favrow { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; position: relative; }
+.favb { padding: 7px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 750; color: var(--text); background: rgba(255,255,255,.07); border: 1px solid var(--stroke2); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.favb.on { background: rgba(255,200,60,.14); border-color: rgba(255,200,60,.5); color: #ffd36b; }
