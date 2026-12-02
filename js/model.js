@@ -30,7 +30,9 @@ export function fitRatings(matches, { asOf = Date.now(), halfLife = 200, prior =
     conceded[m.h] += m.w * m.ag; conceded[m.a] += m.w * m.hg;
   }
   if (!ms.length) return { att, def, muH: 1.45, muA: 1.15, games, scored, conceded, n: 0, teams: [] };
-  let muH = HG / W, muA = AG / W;
+  // Lig ortalamaları için zayıf önsel (6 maç ağırlığında 1,45 / 1,15): çok az maç varken (ör. kupada 2 maç) ortalama 0'a düşmesin
+  const MU_K = 6, MU_H0 = 1.45, MU_A0 = 1.15;
+  let muH = (HG + MU_K * MU_H0) / (W + MU_K), muA = (AG + MU_K * MU_A0) / (W + MU_K);
   const muN = (muH + muA) / 2;
 
   for (let it = 0; it < iters; it++) {
@@ -57,8 +59,8 @@ export function fitRatings(matches, { asOf = Date.now(), halfLife = 200, prior =
     // lig ortalamaları
     let nh = 0, dh = 0, na = 0, da = 0;
     for (const m of ms) { if (m.neutral) continue; nh += m.w * m.hg; dh += m.w * att[m.h] * def[m.a]; na += m.w * m.ag; da += m.w * att[m.a] * def[m.h]; }
-    if (dh > 0) muH = nh / dh;
-    if (da > 0) muA = na / da;
+    muH = (nh + MU_K * MU_H0) / (dh + MU_K);
+    muA = (na + MU_K * MU_A0) / (da + MU_K);
   }
   return { att, def, muH, muA, games, scored, conceded, n: ms.length, teams: [...teams] };
 }

@@ -377,7 +377,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .p-txt b { color: var(--text); }
 
 /* ---------- sekme çubuğu ---------- */
-#tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(4, 1fr); height: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: var(--safe-b);
+#tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: var(--safe-b);
   background: rgba(8, 11, 19, .78); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); border-top: 1px solid var(--stroke); transition: transform .35s var(--ease); }
 #tabbar.hide { transform: translateY(110%); }
 #tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #6d778b; font-size: 10.5px; font-weight: 700; transition: color .2s; }
@@ -474,3 +474,28 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 .valrow b { color: var(--a1); }
 .warnrow { padding: 10px 12px; border-radius: 14px; background: rgba(255,205,86,.07); border: 1px solid rgba(255,205,86,.28); color: #ffe7a8; font-size: 13px; font-weight: 600; margin-top: 10px; line-height: 1.4; }
 @media (min-width: 700px) { .view { padding-left: calc(50% - 330px); padding-right: calc(50% - 330px); } .navbar, .seg { margin-left: calc(-50% + 330px); margin-right: calc(-50% + 330px); padding-left: calc(50% - 320px); padding-right: calc(50% - 320px); } .datestrip, .chips { margin: 0; padding-left: 0; padding-right: 0; } }
+
+/* Günün öne çıkanları */
+.onecik { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 0; padding: 4px 16px 6px; scroll-snap-type: x mandatory; }
+.onecik::-webkit-scrollbar { display: none; }
+.onec { flex: 0 0 158px; scroll-snap-align: start; text-align: left; background: linear-gradient(160deg, rgba(34,225,161,.10), rgba(25,182,255,.06)); border: 1px solid rgba(34,225,161,.28); border-radius: 18px; padding: 11px 12px; color: var(--text); }
+.onec .t { font-size: 11.5px; font-weight: 750; color: var(--muted); }
+.onec .m { font-size: 13.5px; font-weight: 750; line-height: 1.25; margin: 5px 0 7px; min-height: 34px; overflow: hidden; }
+.onec .p { font-size: 14px; } .onec .p b { color: var(--a1); }
+.onec .s { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 3px; }
+.onec.ok { border-color: rgba(34,225,161,.6); } .onec.ok .t { color: var(--a1); }
+.onec.no { border-color: rgba(255,93,108,.45); background: rgba(255,93,108,.06); } .onec.no .t { color: var(--red); }
+
+/* Kupon */
+.kup-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kup-add button { padding: 7px 10px; border-radius: 10px; background: var(--card2); border: 1px solid var(--stroke); font-size: 12.5px; font-weight: 700; color: var(--text); }
+.kup-add button.on { border-color: rgba(34,225,161,.55); background: rgba(34,225,161,.1); color: var(--a1); }
+.kup-item { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--stroke); font-size: 14px; }
+.kup-item:first-child { border-top: 0; }
+.kup-item .o { min-width: 0; font-weight: 650; }
+.kup-item .o small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.kup-item input { width: 64px; padding: 6px 8px; border-radius: 9px; background: var(--card2); border: 1px solid var(--stroke); color: var(--text); font: inherit; font-size: 14px; text-align: right; }
+.kup-x { color: var(--muted); font-size: 18px; padding: 2px 6px; }
+.kup-num { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--card2); border: 1px solid var(--stroke); color: var(--text); font: inherit; font-size: 16px; }
+.kup-st { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 8px; }
+.kup-st.w { background: rgba(34,225,161,.15); color: var(--a1); } .kup-st.l { background: rgba(255,93,108,.15); color: var(--red); } .kup-st.b { background: rgba(255,255,255,.08); color: var(--muted); }

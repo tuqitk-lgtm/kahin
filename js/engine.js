@@ -4,6 +4,7 @@ import { fitRatings, buildPrediction, absenceFactors } from './model.js';
 import { runSimulation, hashSeed } from './sim.js';
 import { settings } from './ui.js';
 import { leagueBySlug } from './config.js';
+import { fetchMackolik, sameMatch } from './world.js';
 
 const ratingsMem = new Map();
 
@@ -43,13 +44,32 @@ function autoAbsent(roster, lineup) {
   return s;
 }
 
+// Aynı maçın iddaa oranlarını Maçkolik'ten bul (Türkiye'nin resmi bahis oranları; 1X2 + 2,5 alt/üst)
+export async function findIddaa(sum) {
+  try {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(sum.date));
+    const list = await fetchMackolik(day);
+    const me = { home: sum.home.name, away: sum.away.name, kickoff: sum.date };
+    const m = list.find((x) => sameMatch(me, x));
+    return m && m.odds ? { ...m.odds, mkId: m.id } : null;
+  } catch { return null; }
+}
+
+// Modelde kullanılacak oran: Türkiye liglerinde iddaa öncelikli; diğerlerinde ESPN oranı, yoksa iddaa
+export function chooseOdds(slug, espnOdds, iddaa) {
+  if (iddaa && /^tur\./.test(slug)) return iddaa;
+  return espnOdds || iddaa || null;
+}
+
 export async function loadMatchContext(slug, id, { onStep, force = false } = {}) {
   const step = (k, state, extra) => onStep && onStep(k, state, extra);
   const league = leagueBySlug(slug);
 
   step('sum', 'run');
-  const sum = await getSummary(slug, id, { force, live: false });
-  step('sum', 'ok');
+  const raw = await getSummary(slug, id, { force, live: false });
+  const iddaa = await findIddaa(raw);
+  const sum = { ...raw, odds: chooseOdds(slug, raw.odds, iddaa), espnOdds: raw.odds, iddaa };
+  step('sum', 'ok', iddaa ? 'iddaa oranı bulundu' : '');
 
   step('lig', 'run');
   let ratings;

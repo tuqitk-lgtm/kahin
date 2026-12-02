@@ -5,6 +5,9 @@ import { loadMatchContext, predictAndSimulate } from '../engine.js';
 import { verdict, narrative, selfCritique, confidenceScore, teamSeasonStats } from '../analysis.js';
 import { esc, pct, dec, fairOdds, fmtTime, fmtDate, fmtDay, icon, logoImg, formPills, ring, toast, settings } from '../ui.js';
 import { createLive } from './livepane.js';
+import { kayitBul } from '../karneveri.js';
+import { KOD_AD, kodla, tuttu } from '../kayit.js';
+import { olasiliklar, iddaaOrani, ekle as kuponEkle, secimVar } from '../kupon.js';
 
 let el, params, ctx, res, tab = 'tahmin', lineupSide = 'h', alive = false, simAnim = null, live = null, firstBody = true, kickTimer = null;
 const STEPS = [
@@ -47,6 +50,8 @@ async function run(force) {
   try {
     ctx = await loadMatchContext(params.slug, params.id, { onStep: stepUI, force });
     if (!alive) return;
+    const c0 = ctx;
+    kayitBul(params.id).then((k) => { if (k && alive && ctx === c0) { ctx.kayit = k; if (tab === 'tahmin' && res) renderPane(); } });
     renderHero();
     await simulate(stepUI);
   } catch (e) {
@@ -165,6 +170,14 @@ function updateHeroScore(score, minute) {
 
 function onClick(e) {
   if (live && tab === 'canli' && live.onClick(e)) return;
+  const kb = e.target.closest('[data-kup]');
+  if (kb && res) {
+    const kod = kb.dataset.kup, s = ctx.sum;
+    const added = kuponEkle({ id: s.id, slug: ctx.slug, h: s.home.name, d: s.away.name, t: s.date, kod, p: olasiliklar(res.sim)[kod], oran: iddaaOrani(s.iddaa, kod) });
+    toast(added ? `Kupona eklendi: ${KOD_AD[kod]} · Kupon sekmesinden düzenleyebilirsin` : 'Kupondan çıkarıldı');
+    el.querySelectorAll('[data-kup]').forEach((b) => b.classList.toggle('on', b.dataset.kup === (added ? kod : '')));
+    return;
+  }
   const t = e.target.closest('#d-seg [data-tab]');
   if (t) {
     tab = t.dataset.tab;
@@ -219,6 +232,15 @@ function paneTahmin() {
     <div class="disc">${sim.n.toLocaleString('tr-TR')} simülasyonun sonucudur. Olasılıktır, kesinlik değildir.</div>
   </div>`;
 
+  // Sunucuda maç başlamadan önce dondurulmuş kayıt (Canlı Karne)
+  const K = ctx.kayit;
+  if (K && K.a) {
+    const done = K.s && K.st === 'post';
+    const ok = done ? tuttu(K.a[0], K.s[0], K.s[1]) : null;
+    out += `<div class="card"><h3>Maç öncesi kayıt <span class="hint">${esc(fmtDate(K.k, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}${K.r ? ' · resmi 11 ile' : ''}</span></h3>
+      <p class="p-txt" style="margin:0">Kahin bu maçı başlamadan önce <b>${esc(KOD_AD[K.a[0]] || '')} ${pct(K.a[1])}</b> · ${esc(KOD_AD[K.g[0]] || '')} ${pct(K.g[1])} · skor ${esc(K.sk)} olarak kaydetti.${done ? ` Sonuç ${K.s[0]}-${K.s[1]}: ana tahmin <b style="color:${ok ? 'var(--a1)' : 'var(--red)'}">${ok ? 'tuttu ✓' : 'tutmadı ✗'}</b>.` : ' Kayıt maç başlayınca dondurulur ve Karne’de gerçek sonuçla karşılaştırılır.'}</p></div>`;
+  }
+
   // 1X2
   const imp = pred.implied, mp = pred.modelProbs;
   out += `<div class="card"><h3>Maç Sonucu <span class="hint">1 · X · 2</span></h3>
@@ -229,10 +251,25 @@ function paneTahmin() {
       ${imp ? `<tr><td class="dim">Piyasa (marjsız)</td><td>${pct(imp.home, 1)}</td><td>${pct(imp.draw, 1)}</td><td>${pct(imp.away, 1)}</td></tr>` : ''}
       <tr class="kahin"><td>Kahin (sim.)</td><td>${pct(sim.home.p, 1)}</td><td>${pct(sim.draw.p, 1)}</td><td>${pct(sim.away.p, 1)}</td></tr>
       <tr><td class="dim">Adil oran</td><td>${fairOdds(sim.home.p)}</td><td>${fairOdds(sim.draw.p)}</td><td>${fairOdds(sim.away.p)}</td></tr>
-      ${s.odds ? `<tr><td class="dim">Piyasa oranı</td><td>${dec(s.odds.home)}</td><td>${dec(s.odds.draw)}</td><td>${dec(s.odds.away)}</td></tr>` : ''}
+      ${s.espnOdds ? `<tr><td class="dim">${esc(s.espnOdds.provider || 'Piyasa')} oranı</td><td>${dec(s.espnOdds.home)}</td><td>${dec(s.espnOdds.draw)}</td><td>${dec(s.espnOdds.away)}</td></tr>` : ''}
+      ${s.iddaa ? `<tr><td class="dim">iddaa oranı</td><td>${dec(s.iddaa.home)}</td><td>${dec(s.iddaa.draw)}</td><td>${dec(s.iddaa.away)}</td></tr>` : ''}
     </table>
+    ${s.odds ? `<div class="disc" style="font-size:11.5px;color:var(--muted);margin-top:6px">Modelde kullanılan oran: <b>${esc(s.odds.provider)}</b>${s.iddaa && s.odds === s.iddaa ? ' (Türkiye’nin resmi bahis oranları, Maçkolik üzerinden)' : ''}.</div>` : ''}
     ${v.values.length ? v.values.map((x) => `<div class="valrow"><span>💎 Değer: ${esc(x.label)} @ ${dec(x.odds)}</span><b>+%${(x.edge * 100).toFixed(1).replace('.', ',')}</b></div>`).join('') + `<div class="disc" style="font-size:11.5px;color:var(--muted);margin-top:6px">Değer, yalnızca istatistik modelin olasılığı piyasa oranından yüksekse gösterilir. Model ile piyasa ayrıştığında piyasa çoğu zaman haklıdır.</div>` : ''}
   </div>`;
+
+  // Kupona ekle
+  if (!finished) {
+    const P = olasiliklar(sim);
+    const secili = secimVar(s.id);
+    const oneri = [...new Set([kodla(v.main), kodla(v.goals), kodla(v.safest)].filter(Boolean))];
+    const hepsi = ['MS1', 'MSX', 'MS2', '1X', 'X2', 'U25', 'A25', 'KGV', 'KGY', 'U15', 'A35'].filter((k) => !oneri.includes(k));
+    const btn = (k) => { const o = iddaaOrani(s.iddaa, k); return `<button data-kup="${k}" class="${secili === k ? 'on' : ''}">${esc(KOD_AD[k])} · ${pct(P[k])}${o ? ` · ${dec(o)}` : ''}</button>`; };
+    out += `<div class="card"><h3>Kupona ekle <span class="hint">maç başına bir seçim</span></h3>
+      <div class="kup-add">${oneri.map(btn).join('')}</div>
+      <div class="kup-add" style="opacity:.85">${hepsi.map(btn).join('')}</div>
+      <div class="disc" style="font-size:11.5px;color:var(--muted);margin-top:8px">İlk satır Kahin’in önerileri. Yüzde Kahin olasılığı${s.iddaa ? ', sondaki sayı iddaa oranı' : ''}. Kahin bahis oynatmaz; kuponu yalnızca takip eder.</div></div>`;
+  }
 
   // xG
   out += `<div class="card"><h3>Beklenen Gol <span class="hint">simülasyon ortalaması</span></h3>
@@ -491,7 +528,8 @@ function paneKaynak() {
   const r = ctx.ratings;
   const logs = fetchLog.slice(0, 14);
   return `<div class="card"><h3>Veri Kaynağı</h3>
-    <p class="p-txt"><b>ESPN açık futbol veri servisi</b> — fikstür, skor, ilk 11, oyuncu istatistikleri, H2H ve kapanış oranları (${esc(s.odds ? s.odds.provider : 'oran yok')}). Veriler lisanslı maç verisi sağlayıcılarından gelir ve dünya çapında milyonlarca kullanıcıya sunulur. Ücretsizdir, anahtar gerektirmez.</p>
+    <p class="p-txt"><b>ESPN açık futbol veri servisi</b> — fikstür, skor, ilk 11, oyuncu istatistikleri, H2H ve kapanış oranları (${esc(s.espnOdds ? s.espnOdds.provider : 'oran yok')}). Veriler lisanslı maç verisi sağlayıcılarından gelir ve dünya çapında milyonlarca kullanıcıya sunulur. Ücretsizdir, anahtar gerektirmez.</p>
+    <p class="p-txt"><b>Maçkolik (iddaa oranları)</b> — ${s.iddaa ? `bu maçın iddaa 1X2${s.iddaa.ou ? ' ve 2,5 alt/üst' : ''} oranları bulundu${s.odds === s.iddaa ? ' ve modelde piyasa bilgisi olarak kullanıldı' : ' (karşılaştırma için gösteriliyor)'}` : 'bu maç için iddaa oranı bulunamadı'}. Türkiye liglerinde iddaa oranı önceliklidir.</p>
     <table class="tbl"><tr><td class="dim">Modelde kullanılan maç</td><td>${r.n}</td></tr><tr><td class="dim">Model kaynağı</td><td>${r.source === 'league' ? 'Lig geneli (bu + geçen sezon)' : 'Takımların turnuva maçları'}</td></tr>
       <tr><td class="dim">Zaman ağırlığı (yarı ömür)</td><td>${settings.halfLifeDays} gün</td></tr><tr><td class="dim">Analiz zamanı</td><td>${esc(new Date(s.fetchedAt).toLocaleString('tr-TR'))}</td></tr></table></div>
   <div class="card"><h3>${esc(L.country)} için doğrulama kaynakları</h3><p class="p-txt">Kadro, ceza ve sakatlık bilgisini çapraz kontrol etmek için ${esc(L.country)}’nin resmi ve en güvenilir kaynakları:</p>

@@ -1,6 +1,8 @@
 // Kahin — lig yapılandırması, takım adları ve ülke bazlı doğrulama kaynakları.
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.5.0';
+// Telefon bildirimleri: ntfy.sh konusu (iPhone'daki ücretsiz ntfy uygulamasında bu konuya abone olunur). Bildirimleri GitHub Actions'taki Kahin servisi gönderir.
+export const NTFY_TOPIC = 'kahin-iuy8ttvrn56r';
 
 // Her ülke için: veri sağlayıcı (ESPN, Stats Perform beslemeli) + o ülkenin resmi/en güvenilir doğrulama kaynakları.
 const SRC = {

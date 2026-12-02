@@ -5,6 +5,8 @@ import { fetchMackolik, fetchFotmob, mergeDay, rememberWorld, isFotmobClosed } f
 import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, monoHTML, formPills, skeletonCards, emptyState, pct, dec } from '../ui.js';
 import { peekRatings, getRatings } from '../engine.js';
 import { baseLambdas, scoreMatrix, outcome1x2 } from '../model.js';
+import { getKarne } from '../karneveri.js';
+import { KOD_AD, tuttu } from '../kayit.js';
 
 let root, state = { date: null, league: 'fav', data: null, loading: false, token: 0 };
 let liveTimer = null;
@@ -19,6 +21,7 @@ export function mount(el) {
       <button class="iconbtn" id="m-refresh" aria-label="Yenile">${icon.refresh}</button>
     </div>
     <div class="datestrip" id="m-dates"></div>
+    <div id="m-one"></div>
     <div class="chips" id="m-chips"></div>
     <div id="m-list"></div>
     <div class="foot">Veriler: ESPN açık futbol veri servisi · Saatler İstanbul saatidir<br>Olasılıklar tahmindir, kesinlik değildir. 18 yaş altına uygun değildir.</div>`;
@@ -41,6 +44,8 @@ function onClick(e) {
   if (c) { state.league = c.dataset.league; if (state.league === 'live' && state.date !== todayIst()) { state.date = todayIst(); renderDates(); } renderChips(); load(); return; }
   const w = e.target.closest('[data-wkey]');
   if (w) { location.hash = `#/w/${encodeURIComponent(w.dataset.wkey)}`; return; }
+  const oc = e.target.closest('[data-one]');
+  if (oc) { location.hash = `#/m/${encodeURIComponent(oc.dataset.oslug)}/${oc.dataset.one}`; return; }
   const m = e.target.closest('[data-match]');
   if (m) { location.hash = `#/m/${encodeURIComponent(m.dataset.slug)}/${m.dataset.match}`; }
 }
@@ -79,6 +84,7 @@ async function load(force = false, silent = false) {
   const btn = root.querySelector('#m-refresh');
   btn.classList.add('spin');
   if (!silent) list.innerHTML = skeletonCards(4);
+  renderOne(force);
   const slugs = leaguesToLoad();
   const world = state.league === 'all' || state.league === 'live';
   // dünya modu: ESPN ligleri + Maçkolik + FotMob paralel çekilir; biri çökerse diğerleri yine gösterilir
@@ -224,4 +230,26 @@ function scheduleLive() {
   clearTimeout(liveTimer);
   const anyLive = state.data ? state.data.some((g) => g.matches.some((m) => m.status.state === 'in')) : !!state.anyLive;
   if (anyLive && state.date === todayIst()) liveTimer = setTimeout(() => { if (root && root.style.display !== 'none') load(true, true); else scheduleLive(); }, 60000);
+}
+
+// ---------- Günün öne çıkanları (sunucu tarafı maç öncesi kayıtlardan) ----------
+async function renderOne(force = false) {
+  const box = root.querySelector('#m-one');
+  if (state.date !== todayIst()) { box.innerHTML = ''; return; }
+  let K;
+  try { K = await getKarne({ force }); } catch { box.innerHTML = ''; return; }
+  if (state.date !== todayIst()) return;
+  const byId = new Map((K.kayitlar || []).map((k) => [k.id, k]));
+  const list = (K.oneGun === todayIst() ? K.one || [] : []).map((id) => byId.get(id)).filter(Boolean);
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="section-title" style="margin-top:12px">🌟 Günün öne çıkanları <span style="font-weight:600;color:var(--muted);font-size:12px">· maç öncesi kayıt</span></div>
+    <div class="onecik">${list.map((k) => {
+      const done = k.st === 'post' && k.s;
+      const ok = done ? tuttu(k.a[0], k.s[0], k.s[1]) : null;
+      return `<button class="onec ${ok === true ? 'ok' : ok === false ? 'no' : ''}" data-one="${esc(k.id)}" data-oslug="${esc(k.l)}">
+        <div class="t">${done ? `MS ${k.s[0]}-${k.s[1]} ${ok ? '✓' : '✗'}` : k.st === 'in' ? '● Canlı' : esc(fmtTime(k.t))}</div>
+        <div class="m">${esc(k.h)}<br>${esc(k.d)}</div>
+        <div class="p"><b>${esc(KOD_AD[k.a[0]] || '')}</b> ${pct(k.a[1])}</div>
+        <div class="s">Güvenli: ${esc(KOD_AD[k.e[0]] || '')} ${pct(k.e[1])}</div></button>`;
+    }).join('')}</div>`;
 }

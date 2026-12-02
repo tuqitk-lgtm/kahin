@@ -5,6 +5,7 @@ import * as Match from './views/match.js';
 import * as WMatch from './views/wmatch.js';
 import * as Table from './views/table.js';
 import * as Karne from './views/karne.js';
+import * as Kupon from './views/kupon.js';
 import * as Settings from './views/settings.js';
 
 const stack = document.getElementById('stack');
@@ -13,6 +14,7 @@ const TABS = [
   { name: 'matches', label: 'Maçlar', icon: icon.ball, mod: Matches, hash: '#/' },
   { name: 'table', label: 'Puan', icon: icon.table, mod: Table, hash: '#/table' },
   { name: 'karne', label: 'Karne', icon: icon.chart, mod: Karne, hash: '#/karne' },
+  { name: 'kupon', label: 'Kupon', icon: icon.ticket, mod: Kupon, hash: '#/kupon' },
   { name: 'settings', label: 'Ayarlar', icon: icon.gear, mod: Settings, hash: '#/settings' },
 ];
 const roots = {};

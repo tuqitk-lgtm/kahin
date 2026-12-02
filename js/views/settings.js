@@ -1,5 +1,5 @@
 // Kahin — Ayarlar
-import { LEAGUES, APP_VERSION, DEFAULT_SETTINGS } from '../config.js';
+import { LEAGUES, APP_VERSION, DEFAULT_SETTINGS, NTFY_TOPIC } from '../config.js';
 import { clearCache } from '../api.js';
 import { clearRatings } from '../engine.js';
 import { esc, settings, saveSettings, toast } from '../ui.js';
@@ -17,6 +17,15 @@ export function mount(el) {
 function render() {
   const mw = Math.round(settings.marketWeight * 100);
   root.innerHTML = `<div class="largetitle"><div><div class="sub">Kahin ${APP_VERSION}</div><h1>Ayarlar</h1></div></div>
+  <div class="list-h">Telefon bildirimleri</div>
+  <div class="card"><p class="p-txt">Kahin şunları telefonuna bildirim olarak gönderir: <b>ilk 11'ler açıklanınca</b> (maçtan ~1 saat önce), maç başlarken, <b>gollerde</b>, kırmızı kartta, devrede, maç sonunda (Kahin'in tahmini tuttu mu?) ve her sabah <b>günün öne çıkanları</b>. Kapsam: Süper Lig'in tüm maçları + Türk takımlarının Avrupa maçları ve milli maçlar. Bilgisayarın kapalı olsa da çalışır; ücretsizdir, hesap gerekmez.</p>
+    <p class="p-txt" style="margin-bottom:6px"><b>Kurulum (bir kez, 1 dakika):</b></p>
+    <p class="p-txt" style="margin:0 0 4px">1) App Store'dan ücretsiz <b>ntfy</b> uygulamasını indir.</p>
+    <p class="p-txt" style="margin:0 0 4px">2) ntfy'yi aç, sağ üstteki <b>+</b> düğmesine dokun.</p>
+    <p class="p-txt" style="margin:0 0 4px">3) “Topic” kutusuna aşağıdaki konu adını yapıştır, <b>Subscribe</b>'a dokun.</p>
+    <p class="p-txt">4) Bildirim izni sorulursa <b>İzin Ver</b>.</p>
+    <div style="display:flex;gap:8px;align-items:center"><code style="flex:1;background:var(--card2);border:1px solid var(--stroke);border-radius:12px;padding:11px 12px;font-size:15px;font-weight:750;user-select:all">${esc(NTFY_TOPIC)}</code><button class="btn" id="s-copy" style="width:auto;padding:11px 16px;font-size:14px">Kopyala</button></div>
+    <p class="p-txt" style="margin:10px 0 0;font-size:12.5px">Bu konu adı yalnızca sende; bildirimlerde kişisel bilgi yoktur. İstemezsen ntfy'den aboneliği silmen yeterli.</p></div>
   <div class="list-h">Simülasyon</div>
   <div class="list">
     <div class="li"><div class="l"><b>Simülasyon sayısı</b><small>Maç başına kaç kez oynatılacak. Daha fazlası simülasyon hatasını azaltır.</small></div></div>
@@ -39,6 +48,11 @@ function render() {
 }
 
 function onClick(e) {
+  if (e.target.closest('#s-copy')) {
+    const done = () => toast('Konu adı kopyalandı — ntfy uygulamasına yapıştır');
+    if (navigator.clipboard) navigator.clipboard.writeText(NTFY_TOPIC).then(done, () => toast('Kopyalanamadı; konu adını elle seç'));
+    return;
+  }
   const s = e.target.closest('[data-sims]');
   if (s) { saveSettings({ sims: Number(s.dataset.sims) }); render(); toast(`Simülasyon sayısı: ${Number(s.dataset.sims).toLocaleString('tr-TR')}`); return; }
   const f = e.target.closest('[data-fav]');

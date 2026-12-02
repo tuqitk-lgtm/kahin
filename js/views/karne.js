@@ -1,32 +1,97 @@
-// Kahin — Model Karnesi: modelin geçmiş maçlardaki gerçek isabeti (walk-forward test)
+// Kahin — Karne: (1) Canlı Karne = Kahin'in maç başlamadan ÖNCE kaydettiği tahminlerin gerçek sonuçlarla isabeti,
+// (2) Geçmiş testi = modelin geçmiş maçlarda walk-forward testi.
 import { LEAGUES, leagueBySlug } from '../config.js';
 import { getRatings } from '../engine.js';
 import { backtest } from '../backtest.js';
-import { esc, pct, dec, settings, fmtDate } from '../ui.js';
+import { getKarne } from '../karneveri.js';
+import { KOD_AD, tuttu } from '../kayit.js';
+import { esc, pct, dec, settings, fmtDate, fmtTime } from '../ui.js';
 
-let root, slug = 'tur.1', token = 0;
+let root, slug = 'tur.1', token = 0, mode = 'canli', canliLig = 'all';
 const results = new Map();
 
 export function mount(el) {
   root = el;
-  root.innerHTML = `<div class="largetitle"><div><div class="sub">Dürüst ölçüm</div><h1>Model Karnesi</h1></div></div>
-    <div class="card"><p class="p-txt" style="margin:0">Kahin, seçtiğin ligde son ~200 günde oynanan her maçı <b>yalnızca o maçtan önceki verilerle</b> yeniden tahmin eder ve gerçek sonuçla karşılaştırır. Hiçbir şey saklanmaz: isabet, olasılık kalitesi ve kalibrasyon burada.</p></div>
-    <div class="chips" id="k-chips"></div><div id="k-body"></div>`;
+  root.innerHTML = `<div class="largetitle"><div><div class="sub">Dürüst ölçüm</div><h1>Karne</h1></div></div>
+    <div class="segc" style="width:100%;margin-top:6px" id="k-mode"><button data-mode="canli">Canlı Karne</button><button data-mode="test">Geçmiş testi</button></div>
+    <div id="k-intro"></div><div class="chips" id="k-chips"></div><div id="k-body"></div>`;
   root.addEventListener('click', (e) => {
+    const md = e.target.closest('[data-mode]');
+    if (md) { mode = md.dataset.mode; token++; root.querySelector('#k-body').innerHTML = ''; render(); return; }
+    const cl = e.target.closest('[data-cl]');
+    if (cl) { canliLig = cl.dataset.cl; render(); return; }
     const c = e.target.closest('[data-league]');
     if (c) { slug = c.dataset.league; render(); return; }
+    const m = e.target.closest('[data-kmatch]');
+    if (m) { location.hash = `#/m/${encodeURIComponent(m.dataset.kslug)}/${m.dataset.kmatch}`; return; }
     if (e.target.closest('#k-run')) run();
+    if (e.target.closest('#k-reload')) { e.preventDefault(); renderCanli(true); }
   });
   render();
 }
 
+export function onShow() { if (mode === 'canli') renderCanli(); }
+
 function render() {
+  [...root.querySelectorAll('#k-mode button')].forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  if (mode === 'canli') { renderCanli(); return; }
+  root.querySelector('#k-intro').innerHTML = `<div class="card"><p class="p-txt" style="margin:0">Kahin, seçtiğin ligde son ~200 günde oynanan her maçı <b>yalnızca o maçtan önceki verilerle</b> yeniden tahmin eder ve gerçek sonuçla karşılaştırır. Hiçbir şey saklanmaz: isabet, olasılık kalitesi ve kalibrasyon burada.</p></div>`;
   const leagues = LEAGUES.filter((l) => !l.cup);
   root.querySelector('#k-chips').innerHTML = leagues.map((l) => `<button class="chip ${l.slug === slug ? 'on' : ''}" data-league="${l.slug}">${l.flag} ${esc(l.name)}</button>`).join('');
   const r = results.get(slug);
   const body = root.querySelector('#k-body');
   if (r) body.innerHTML = report(r);
   else body.innerHTML = `<div style="margin-top:14px"><button class="btn" id="k-run">${esc(leagueBySlug(slug).name)} için testi başlat</button></div>`;
+}
+
+// ---------------- CANLI KARNE ----------------
+const oran = (a) => (a && a[1] ? pct(a[0] / a[1], 1) : '–');
+const kesir = (a) => (a && a[1] ? `${a[0]}/${a[1]}` : '0/0');
+const iyi = (a, esik) => !!(a && a[1] && a[0] / a[1] > esik);
+
+async function renderCanli(force = false) {
+  const t = ++token;
+  root.querySelector('#k-intro').innerHTML = `<div class="card"><p class="p-txt" style="margin:0">Kahin her maçı <b>başlamadan önce</b> kendi modeliyle (5000 simülasyon) tahmin edip kaydeder; kayıt maç başladığı an dondurulur, sonradan değiştirilemez. Maç bitince gerçek sonuçla karşılaştırılır. Bu ekran Kahin'in gerçek dünyadaki isabetini <b>hiçbir şey saklamadan</b> gösterir.</p></div>`;
+  const body = root.querySelector('#k-body');
+  if (!body.innerHTML || force) body.innerHTML = `<div class="card"><p class="p-txt">Kayıtlar yükleniyor…</p></div>`;
+  let K;
+  try { K = await getKarne({ force }); } catch (e) {
+    if (t === token && mode === 'canli') { root.querySelector('#k-chips').innerHTML = ''; body.innerHTML = /404/.test(e.message) ? `<div class="card"><p class="p-txt" style="margin:0">Kahin servisi ilk kayıtlarını hazırlıyor; birkaç dakika içinde burada görünecek.</p><button class="btn ghost" id="k-reload" style="margin-top:10px">Yenile</button></div>` : `<div class="err">Kayıtlar alınamadı: ${esc(e.message)}<br><button class="btn" id="k-reload" style="margin-top:10px">Tekrar dene</button></div>`; }
+    return;
+  }
+  if (t !== token || mode !== 'canli') return;
+  const ligler = Object.keys(K.ligler || {}).sort((a, b) => K.ligler[b].n - K.ligler[a].n);
+  root.querySelector('#k-chips').innerHTML = [`<button class="chip ${canliLig === 'all' ? 'on' : ''}" data-cl="all">Tüm ligler</button>`,
+    ...ligler.map((l) => { const L = leagueBySlug(l); return `<button class="chip ${canliLig === l ? 'on' : ''}" data-cl="${esc(l)}">${L.flag} ${esc(L.name)} · ${K.ligler[l].n}</button>`; })].join('');
+  const z30 = canliLig === 'all' ? K.gun30 : (K.ligler || {})[canliLig];
+  const z7 = K.gun7;
+  const tileK = (k, v, s, good) => `<div class="tile"><div class="k">${k}</div><div class="v ${good ? 'good' : ''}">${v}</div><div class="s">${s}</div></div>`;
+  let out = '';
+  if (!z30 || !z30.n) {
+    out += `<div class="card"><p class="p-txt" style="margin:0">Henüz sonuçlanmış kayıt yok. Kayıt ${K.ilk ? esc(fmtDate(K.ilk)) : 'yeni'} tarihinde başladı; maçlar bittikçe karne dolacak.</p></div>`;
+  } else {
+    out += `<div class="kpi" style="margin-top:12px">
+      ${tileK('Ana tahmin', oran(z30.ana), `${kesir(z30.ana)} tuttu · 30 gün`, iyi(z30.ana, 0.55))}
+      ${tileK('En güvenli seçim', oran(z30.guv), `${kesir(z30.guv)} tuttu`, iyi(z30.guv, 0.7))}
+      ${tileK('Gol tahmini', oran(z30.gol), `${kesir(z30.gol)} tuttu`, iyi(z30.gol, 0.55))}
+      ${tileK('1X2 favori', oran(z30.fav), `${kesir(z30.fav)} · tek sonuç`, iyi(z30.fav, 0.5))}
+      ${tileK('Yüksek güven (≥%60)', oran(z30.yuksek), `${kesir(z30.yuksek)} maçta`, iyi(z30.yuksek, 0.6))}
+      ${tileK('Brier skoru', dec(z30.brier, 3), 'düşük iyi · naif ≈ 0,667', z30.brier != null && z30.brier < 0.6)}
+    </div>`;
+    if (canliLig === 'all' && z7 && z7.n) out += `<div class="card"><h3>Son 7 gün <span class="hint">${z7.n} maç</span></h3><p class="p-txt" style="margin:0">Ana tahmin <b>${oran(z7.ana)}</b> (${kesir(z7.ana)}) · En güvenli <b>${oran(z7.guv)}</b> (${kesir(z7.guv)}) · Gol <b>${oran(z7.gol)}</b> (${kesir(z7.gol)})</p></div>`;
+  }
+  const list = (K.kayitlar || []).filter((k) => canliLig === 'all' || k.l === canliLig);
+  const bitti = list.filter((k) => k.st === 'post' && k.s).sort((a, b) => b.t.localeCompare(a.t)).slice(0, 40);
+  const bekleyen = list.filter((k) => k.st === 'pre' && Date.parse(k.t) > Date.now()).sort((a, b) => a.t.localeCompare(b.t)).slice(0, 15);
+  const mark = (kod, s) => { const ok = tuttu(kod, s[0], s[1]); return `<i class="pill ${ok ? 'w' : 'l'}">${ok ? '✓' : '✗'}</i>`; };
+  if (bitti.length) out += `<div class="card"><h3>Sonuçlanan tahminler <span class="hint">maç öncesi kayıt</span></h3>${bitti.map((k) => `
+    <div class="lrow" style="grid-template-columns:1fr auto auto" data-kmatch="${esc(k.id)}" data-kslug="${esc(k.l)}"><div class="o">${esc(k.h)} – ${esc(k.d)}<small>${esc(fmtDate(k.t, { day: 'numeric', month: 'short' }))} · ${esc(KOD_AD[k.a[0]] || '')} ${pct(k.a[1])} · ${esc(KOD_AD[k.g[0]] || '')} · güvenli: ${esc(KOD_AD[k.e[0]] || '')}</small></div><div class="s">${k.s[0]}-${k.s[1]}</div><span>${mark(k.a[0], k.s)}${k.g && k.g[0] ? ' ' + mark(k.g[0], k.s) : ''}</span></div>`).join('')}
+    <div class="disc" style="font-size:11.5px;color:var(--muted);margin-top:6px">İlk işaret ana tahmin, ikincisi gol tahmini. Liste son 4 günü, özet 30 günü kapsar.</div></div>`;
+  if (bekleyen.length) out += `<div class="card"><h3>Kaydedildi, oynanacak <span class="hint">sonuç bekleniyor</span></h3>${bekleyen.map((k) => `
+    <div class="lrow" style="grid-template-columns:1fr auto" data-kmatch="${esc(k.id)}" data-kslug="${esc(k.l)}"><div class="o">${esc(k.h)} – ${esc(k.d)}<small>${esc(fmtTime(k.t))} · kayıt ${esc(fmtTime(k.k))}${k.r ? ' · resmi 11 ile' : ''}</small></div><div class="s">${esc(KOD_AD[k.a[0]] || '')} ${pct(k.a[1])}</div></div>`).join('')}</div>`;
+  out += `<div class="card"><h3>Nasıl okunmalı?</h3><p class="p-txt">Futbolda en iyi modeller ve bahis şirketleri bile 1X2’de genellikle <b>%50–55</b> civarında isabet eder. Favori %50’yi geçmiyorsa ana tahmin çifte şans olabilir; tek sonuç isabeti ayrıca “1X2 favori” olarak gösterilir. %100 isabet eden model yoktur.</p>
+    <p class="p-txt" style="margin:0">Son güncelleme: ${esc(K.guncel ? fmtDate(K.guncel, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–')} · <a href="#/karne" id="k-reload">Yenile</a></p></div>`;
+  body.innerHTML = out;
 }
 
 async function run() {
