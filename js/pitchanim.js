@@ -3,6 +3,15 @@ import { TYPE_TR } from './live.js';
 
 const HOME = [34, 225, 161], AWAY = [25, 182, 255];
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+// Maçkolik tarzı büyük olay yazıları (yalnızca gerçek olay geldiğinde)
+const BUYUK = [
+  [/^throw in$/i, 'TAÇ'], [/corner/i, 'KORNER'], [/^goal kick$/i, 'AUT'], [/^free kick$/i, 'SERBEST VURUŞ'],
+  [/^foul$|dangerous play|handball/i, 'FAUL'], [/offside/i, 'OFSAYT'], [/penalty (awarded|won)/i, 'PENALTI!'],
+  [/post|woodwork/i, 'DİREK!'], [/^save$|goalkeeper save|temp save/i, 'KURTARIŞ'], [/shot on target/i, 'İSABETLİ ŞUT'],
+  [/shot blocked|blocked shot/i, 'ŞUT ENGELLENDİ'], [/shot off target|missed shot/i, 'ŞUT · AUTA'], [/video assistant/i, 'VAR'],
+  [/start 2nd half/i, 'İKİNCİ YARI'], [/^halftime$|end half/i, 'DEVRE ARASI'], [/end regular|full time|end game/i, 'MAÇ SONU'], [/^kickoff$/i, 'BAŞLAMA VURUŞU'],
+];
+export const buyukYazi = (type) => { for (const [re, t] of BUYUK) if (re.test(type || '')) return t; return null; };
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 export class PitchAnimator {
@@ -11,7 +20,7 @@ export class PitchAnimator {
     this.homeName = homeName; this.awayName = awayName; this.onPlay = onPlay;
     this.queue = []; this.speed = 1; this.mode = 'live'; this.paused = false;
     this.ball = { x: 50, y: 50 }; this.seg = null; this.trail = []; this.ripples = []; this.particles = [];
-    this.banner = null; this.overlay = null; this.attack = null; this.label = null;
+    this.banner = null; this.overlay = null; this.attack = null; this.label = null; this.big = null;
     this.raf = 0; this.last = 0; this.alive = true;
     this.bg = document.createElement('canvas');
     this.resize();
@@ -106,7 +115,9 @@ export class PitchAnimator {
     if (p.red || p.yellow || /substitution|halftime|start 2nd|kickoff|var|end regular|full time/i.test(p.type)) {
       this.overlay = { kind: p.red ? 'red' : p.yellow ? 'yellow' : 'info', p, t0: now, dur: Math.max(900, this.dur(1500)) };
     }
-    if (p.x == null) { this.seg = { idle: true, t0: now, d: this.dur(p.red || p.yellow ? 1300 : 250) }; return true; }
+    const by = !p.goal && !p.red && !p.yellow && buyukYazi(p.type);
+    if (by) this.showBig(by, p.home, now, by === 'FAUL' && p.home != null ? `faul yapan: ${p.home ? this.homeName : this.awayName}` : by === 'OFSAYT' && p.home != null ? `${p.home ? this.homeName : this.awayName} ofsaytta` : null);
+    if (p.x == null) { this.seg = { idle: true, t0: now, d: this.dur(p.red || p.yellow ? 1300 : by ? 900 : 250) }; return true; }
     const target = p.x2 != null ? { x: p.x2, y: p.y2 } : { x: p.x, y: p.y };
     // önce olay noktasına, sonra hedefe
     const gap = Math.hypot(this.ball.x - p.x, this.ball.y - p.y);
@@ -118,7 +129,7 @@ export class PitchAnimator {
     this.seg = { from: { x: p.x, y: p.y }, to: target, t0: now, d: this.dur(base), col, p, shot: p.shot };
     this.label = { text: p.player, col, t: now };
     // atak durumu (olayı yapan takıma göre)
-    if (p.home != null) {
+    if (p.home != null && !/foul|offside|handball|dangerous/i.test(p.type)) {
       const adv = p.home ? target.x : 100 - target.x;
       const box = adv > 83 && target.y > 21 && target.y < 79;
       this.attack = { home: p.home, level: box || p.shot ? 2 : adv > 60 ? 1 : 0, t: now };
@@ -126,6 +137,11 @@ export class PitchAnimator {
     return true;
   }
   move(x, y) { this.ball = { x, y }; }
+  // Ekranın ortasında büyük olay yazısı (TAÇ, KORNER, AUT, ŞUT…); tekrar modunda hızla kısalır
+  showBig(text, home, now = performance.now(), sub = null) {
+    const team = home == null ? '' : home ? this.homeName : this.awayName;
+    this.big = { text, sub: sub != null ? sub : team, home, t0: now, dur: Math.max(650, Math.min(1700, 1700 / Math.max(1, this.speed / 2))) };
+  }
 
   burst(cx, cy, col) {
     for (let i = 0; i < 70; i++) {
@@ -173,6 +189,7 @@ export class PitchAnimator {
       const pulse = a.level === 2 ? 0.6 + 0.4 * Math.sin(now / 160) : 1;
       g.addColorStop(0, rgba(col, 0)); g.addColorStop(1, rgba(col, k * pulse));
       c.fillStyle = g; c.fillRect(x1, this.py(0), x2 - x1, this.py(100) - this.py(0));
+      this.drawArrows(a, now);
     }
     // iz
     const keep = 900 / Math.max(0.5, this.speed);
@@ -241,7 +258,7 @@ export class PitchAnimator {
       // istatistik modunda gösterge 4 sn'de bir değişir: topa sahip olan / son dakikalardaki şutlar
       const alt = si && si.last5 && Math.floor(now / 4000) % 2 === 1;
       const msg = si && si.text ? si.text : alt ? `Son ${Math.min(5, si.last5.span)} dk şut: ${this.homeName} ${si.last5.h} · ${this.awayName} ${si.last5.a}`
-        : si && si.poss ? `${si.poss >= 0.5 ? this.homeName : this.awayName} topa sahip · %${Math.round(Math.max(si.poss, 1 - si.poss) * 100)}` : /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
+        : si && si.recent != null && si.recent !== si.poss ? `Son 3 dk ${si.recent >= 0.5 ? this.homeName : this.awayName} topa sahip · %${Math.round(Math.max(si.recent, 1 - si.recent) * 100)}` : si && si.poss ? `${si.poss >= 0.5 ? this.homeName : this.awayName} topa sahip · %${Math.round(Math.max(si.poss, 1 - si.poss) * 100)}` : /out|throw/i.test(t) ? 'Top oyun dışında' : /corner/i.test(t) ? 'Korner hazırlığı' : /foul|free kick|offside|handball/i.test(t) ? 'Serbest vuruş hazırlığı'
         : /goal kick/i.test(t) ? 'Kale vuruşu hazırlığı' : /substitution/i.test(t) ? 'Oyuncu değişikliği' : /delay|injury/i.test(t) ? 'Oyun durdu' : /halftime|end/i.test(t) ? 'Devre arası' : 'Oyun sürüyor';
       c.font = '700 11px -apple-system, system-ui, sans-serif';
       const w = c.measureText(msg).width + 26, x = (this.W - w) / 2, y = this.H - 30;
@@ -259,12 +276,60 @@ export class PitchAnimator {
       p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; p.vy += 0.08 * dt / 16; p.life -= 0.012 * dt / 16;
       c.fillStyle = rgba(p.col, Math.max(0, p.life)); c.fillRect(p.x, p.y, p.s, p.s);
     }
+    this.drawBig(now);
     // kaplamalar
     if (this.overlay) {
       const o = this.overlay, t = (now - o.t0) / o.dur;
       if (t >= 1) this.overlay = null;
       else this.drawOverlay(o, t);
     }
+  }
+
+  // Atak yönü: hücum eden takımın renginde, rakip kaleye doğru akan büyük oklar (›››)
+  drawArrows(a, now) {
+    const c = this.ctx, col = a.home ? HOME : AWAY, dir = a.home ? 1 : -1;
+    const n = a.level === 2 ? 4 : a.level === 1 ? 3 : 2;
+    const size = Math.min(this.H * 0.16, 30) * (a.level === 2 ? 1.15 : 1);
+    const cy = this.py(50);
+    const span = this.px(a.home ? 92 : 8) - this.px(a.home ? 52 : 48);
+    const start = this.px(a.home ? 52 : 48);
+    const phase = ((now / (a.level === 2 ? 520 : 800)) % 1);
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+      const f = (i + phase) / n;
+      const x = start + span * f;
+      const alpha = Math.sin(Math.PI * f) * (a.level === 2 ? 0.75 : a.level === 1 ? 0.55 : 0.32);
+      c.strokeStyle = rgba(a.level === 2 ? [255, 205, 86] : col, alpha);
+      c.lineWidth = size * 0.28;
+      c.beginPath();
+      c.moveTo(x - dir * size * 0.45, cy - size * 0.6);
+      c.lineTo(x + dir * size * 0.25, cy);
+      c.lineTo(x - dir * size * 0.45, cy + size * 0.6);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  drawBig(now) {
+    const b = this.big; if (!b) return;
+    const t = (now - b.t0) / b.dur;
+    if (t >= 1) { this.big = null; return; }
+    const c = this.ctx, W = this.W, H = this.H;
+    const fade = t < 0.15 ? t / 0.15 : t > 0.8 ? (1 - t) / 0.2 : 1;
+    const s = 0.85 + 0.15 * Math.min(1, t / 0.15);
+    const col = b.home == null ? [255, 255, 255] : b.home ? HOME : AWAY;
+    c.save(); c.globalAlpha = fade; c.translate(W / 2, H * 0.3); c.scale(s, s); c.textAlign = 'center';
+    let fs = Math.round(Math.min(W * 0.1, 40));
+    c.font = `900 ${fs}px -apple-system, system-ui, sans-serif`;
+    let tw = c.measureText(b.text).width;
+    if (tw > W * 0.78) { fs = Math.floor(fs * (W * 0.78) / tw); c.font = `900 ${fs}px -apple-system, system-ui, sans-serif`; tw = c.measureText(b.text).width; }
+    c.fillStyle = 'rgba(5,10,18,0.84)'; roundRect(c, -tw / 2 - 18, -fs * 0.95, tw + 36, fs * 1.3 + (b.sub ? 18 : 0), 14); c.fill();
+    c.fillStyle = rgba(col, 1); roundRect(c, -tw / 2 - 18, -fs * 0.95, tw + 36, 4, 2); c.fill();
+    c.fillStyle = '#fff'; c.shadowColor = rgba(col, 0.8); c.shadowBlur = 16;
+    c.fillText(b.text, 0, 0); c.shadowBlur = 0;
+    if (b.sub) { c.font = '700 12px -apple-system, system-ui, sans-serif'; c.fillStyle = rgba(col, 1); c.fillText(b.sub, 0, fs * 0.42 + 6); }
+    c.restore(); c.textAlign = 'left';
   }
 
   drawOverlay(o, t) {

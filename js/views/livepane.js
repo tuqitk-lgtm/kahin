@@ -179,7 +179,20 @@ export function createLive({ ctx, getRes, onScore }) {
       // son 5 dakikadaki şutlar (sahadaki gösterge için)
       const base = hist.find((x) => x.min >= cur.min - 5) || hist[0];
       const last5 = { h: cur.h.shots - base.h.shots, a: cur.a.shots - base.a.shots, span: Math.max(1, cur.min - base.min) };
-      if (anim) { anim.statsInfo = { poss: cur.h.poss, last5 }; const dom = cur.h.poss - 0.5; anim.attack = { home: dom >= 0, level: Math.abs(dom) > 0.12 ? 1 : 0, t: performance.now() }; }
+      // Atak yönü (gerçek veriden): son ~3 dakikadaki topa sahip olma payı, ESPN'in canlı toplam yüzdesinin değişiminden
+      // hesaplanır; son 2 dakikada şut/korner yapan takım "tehlikeli atak" sayılır.
+      const b3 = hist.find((x) => x.min >= cur.min - 3 && x.min < cur.min) || null;
+      let recent = cur.h.poss;
+      if (b3 && cur.min - b3.min >= 1 && cur.h.poss > 0 && b3.h.poss > 0) recent = Math.max(0, Math.min(1, (cur.h.poss * cur.min - b3.h.poss * b3.min) / (cur.min - b3.min)));
+      const b2 = hist.find((x) => x.min >= cur.min - 2) || hist[0];
+      const tehlike = (k) => (cur[k].shots - b2[k].shots) + (cur[k].corners - b2[k].corners);
+      const th = tehlike('h'), ta = tehlike('a');
+      if (anim) {
+        anim.statsInfo = { poss: cur.h.poss, recent, last5 };
+        let home = recent >= 0.5, level = Math.abs(recent - 0.5) > 0.12 ? 1 : 0;
+        if (th !== ta) { home = th > ta; level = 2; }
+        anim.attack = { home, level, t: performance.now() };
+      }
       onScore && onScore(cur.score, cur.min);
       if (pane) refreshStatsMode();
       if (cur.state === 'post') finished = true;
@@ -285,7 +298,7 @@ export function createLive({ ctx, getRes, onScore }) {
     if (statsMode) {
       const modeEl = pane.querySelector('#lv-mode');
       modeEl.hidden = false;
-      modeEl.innerHTML = `📊 <b>Canlı istatistik modu.</b> ESPN bu ligde pas pas konum verisi yayınlamıyor. Sahada şut, korner, faul, gol ve kartlar gerçek canlı istatistik değişimlerinden gösterilir; topa sahip olan takımın baskı bölgesi gerçek topla oynama yüzdesindendir. FotMob verisi geldiğinde şutlar <b>gerçek konumlarından</b> gösterilir (yaklaşık 1–2 dk gecikmeyle); diğer konumlar temsilidir.`;
+      modeEl.innerHTML = `📊 <b>Canlı istatistik modu.</b> ESPN bu ligde pas pas konum verisi yayınlamıyor. Şut, korner, faul, gol ve kartlar gerçek canlı istatistik değişimlerinden <b>büyük yazıyla</b> gösterilir. <b>Atak yönü okları</b> son ~3 dakikadaki topa sahip olma payından (ESPN'in canlı yüzdesinin değişimi) hesaplanır; son 2 dakikada şut ya da korner yapan takım “tehlikeli atak” olarak gösterilir. Topun sahadaki yeri temsilidir.`;
       pane.querySelector('#lv-sthint').textContent = isLive ? 'canlı skor tablosundan' : 'maç sonu';
       pane.querySelector('#lv-momhint').textContent = 'şut ve korner artışları';
       foot.textContent = 'Veri: ESPN canlı skor tablosu (10 sn\'de bir). İstatistik modunda gecikme yalnızca kaynağın kendi gecikmesidir.';

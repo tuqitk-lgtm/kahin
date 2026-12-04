@@ -61,7 +61,9 @@ export function sameMatch(x, y) {
 
 // ---------- Maçkolik ----------
 // Satır alanları (ölçümle çözüldü): 0 id, 2 ev, 4 dep, 5 durum (0 başlamadı,1 İY,2 devre,3 2Y,4 MS,8 pen,9 ertelendi),
-// 6 dakika/durum yazısı, 7 skor "h-a", 16 saat (İstanbul), 18–20 iddaa 1/X/2, 21–22 2,5 alt/üst, 35 tarih, 36 lig bilgisi
+// 6 dakika/durum yazısı, 7 İLK YARI skoru "h-a", 12–13 güncel skor (sayı; 29–30 aynısı metin), 31–32 ilk yarı skoru,
+// 16 saat (İstanbul), 18–20 iddaa 1/X/2, 21–22 2,5 alt/üst, 35 tarih, 36 lig bilgisi
+// (4.12.2026: r[7]'nin ilk yarı skoru olduğu ESPN ile karşılaştırılarak doğrulandı; skor r[12]/r[13]'ten okunur)
 const MK_STATE = { 0: 'pre', 1: 'in', 2: 'in', 3: 'in', 4: 'post', 8: 'post', 9: 'postponed' };
 function mkRow(r) {
   const lg = r[36] || [];
@@ -72,13 +74,15 @@ function mkRow(r) {
   const kickoff = kd && !isNaN(kd) ? kd.toISOString() : null;
   const code = r[5];
   const state = MK_STATE[code] || (code >= 10 ? 'post' : 'pre');
-  const sc = String(r[7] || '').match(/(\d+)\s*-\s*(\d+)/);
+  const ih = Number.isFinite(+r[12]) ? +r[12] : null, ia = Number.isFinite(+r[13]) ? +r[13] : null;
+  const ht = String(r[7] || '').match(/(\d+)\s*-\s*(\d+)/);
   const num = (v) => { const n = parseFloat(v); return n > 1 ? n : null; };
   const odds = num(r[18]) && num(r[19]) && num(r[20]) ? { home: num(r[18]), draw: num(r[19]), away: num(r[20]), ou: num(r[21]) && num(r[22]) ? { line: 2.5, under: num(r[21]), over: num(r[22]) } : null, provider: 'iddaa (Maçkolik)' } : null;
   return {
     src: 'mk', id: String(r[0]), home: r[2], away: r[4], kickoff,
     state, detail: state === 'in' ? (code === 2 ? 'Devre' : (r[6] || '') + (/^\d+$/.test(r[6]) ? "'" : '')) : state === 'post' ? (r[6] || 'MS') : state === 'postponed' ? 'Ertelendi' : '',
-    score: sc ? { h: +sc[1], a: +sc[2] } : state !== 'pre' && state !== 'postponed' ? { h: 0, a: 0 } : null,
+    score: state !== 'pre' && state !== 'postponed' ? { h: ih ?? (ht ? +ht[1] : 0), a: ia ?? (ht ? +ht[2] : 0) } : null,
+    ht: ht ? { h: +ht[1], a: +ht[2] } : null,
     country: lg[1] || '', league: lg[3] || '', odds,
   };
 }

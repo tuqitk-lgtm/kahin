@@ -53,9 +53,16 @@ async function tick(manual) {
   if (!rec) return;
   const btn = el.querySelector('#w-refresh'); btn.classList.add('spin');
   try {
-    const prevState = rec.state;
+    const prevState = rec.state, prevDetail = rec.detail;
     await refreshWorld(rec);
     if (prevState !== rec.state) { if (anim) { anim.destroy(); anim = null; } renderBody(); if (rec.state === 'in') toast('Maç başladı — canlı izleniyor'); }
+    // Maçkolik yalnızca skor, dakika ve devre bilgisi veriyor: bu gerçek durum değişimleri büyük yazıyla gösterilir
+    if (anim) {
+      if (prevState === 'pre' && rec.state === 'in') anim.showBig('BAŞLAMA VURUŞU', null);
+      else if (prevDetail !== 'Devre' && rec.detail === 'Devre') anim.showBig('DEVRE ARASI', null, undefined, rec.score ? `${rec.score.h} - ${rec.score.a}` : '');
+      else if (prevDetail === 'Devre' && rec.state === 'in' && rec.detail !== 'Devre') anim.showBig('İKİNCİ YARI', null);
+      else if (prevState === 'in' && rec.state === 'post') anim.showBig('MAÇ SONU', null, undefined, rec.score ? `${rec.score.h} - ${rec.score.a}` : '');
+    }
     const sc = rec.score;
     if (sc && lastScore && anim) {
       for (const [k, home] of [['h', true], ['a', false]]) {
@@ -100,7 +107,7 @@ function renderBody() {
   if (live || post) {
     out += `<div class="card livecard"><div class="lv-head"><div class="lv-st">${live ? '<span class="livedot"></span><b>CANLI</b>' : '<b>MAÇ SONU</b>'}<span id="w-min"> · ${esc(rec.detail || '')}</span></div>
       <div class="lv-sc"><span>${esc(rec.home)}</span><b id="w-score">${rec.score ? rec.score.h + ' - ' + rec.score.a : '–'}</b><span>${esc(rec.away)}</span></div></div>
-      <div class="lv-mode">📡 <b>Canlı skor modu.</b> Bu maç ${esc(rec.sources.join(' + '))} kaynağından izleniyor; kaynak bu maç için pas, şut ya da istatistik yayınlamıyor. Skor ve dakika 20 sn'de bir yenilenir, goller sahada canlandırılır.</div>
+      <div class="lv-mode">📡 <b>Canlı skor modu.</b> Bu maç ${esc(rec.sources.join(' + '))} kaynağından izleniyor; kaynak bu maç için pas, şut ya da istatistik yayınlamıyor. Bu yüzden bu maçta atak yönü ve taç/korner gibi anlar gösterilemez (uydurulmaz). Skor ve dakika 20 sn'de bir yenilenir; goller, devre ve maç sonu sahada büyük yazıyla gösterilir.</div>
       <div class="pitchwrap"><canvas id="w-cv"></canvas></div></div>`;
   }
   if (sim) {
