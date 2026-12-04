@@ -6,6 +6,9 @@ import * as WMatch from './views/wmatch.js';
 import * as Table from './views/table.js';
 import * as Karne from './views/karne.js';
 import * as Kupon from './views/kupon.js';
+import * as Team from './views/team.js';
+import * as Player from './views/player.js';
+import * as Search from './views/search.js';
 import { gunlukYenile } from './bildirim.js';
 import * as Settings from './views/settings.js';
 
@@ -36,6 +39,10 @@ function parse(hash) {
   const p = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (p[0] === 'm' && p[1] && p[2]) return { name: 'match', slug: decodeURIComponent(p[1]), id: p[2] };
   if (p[0] === 'w' && p[1]) return { name: 'wmatch', key: decodeURIComponent(p[1]) };
+  if (p[0] === 't' && p[1] && p[2]) return { name: 'team', slug: decodeURIComponent(p[1]), id: p[2] };
+  if (p[0] === 'p' && p[1]) return { name: 'player', id: p[1] };
+  if (p[0] === 'ara') return { name: 'search' };
+  if (p[0] === 'table' && p[1]) return { name: 'table', slug: decodeURIComponent(p[1]) };
   const t = TABS.find((x) => x.name === p[0]);
   return { name: t ? t.name : 'matches' };
 }
@@ -80,9 +87,10 @@ function closePushed(animate = true) {
 
 function route() {
   const r = parse(location.hash);
-  if (r.name === 'match' || r.name === 'wmatch') {
-    const Mod = r.name === 'match' ? Match : WMatch;
-    const key = r.name === 'match' ? r.slug + '/' + r.id : 'w/' + r.key;
+  const PUSH = { match: Match, wmatch: WMatch, team: Team, player: Player, search: Search };
+  if (PUSH[r.name]) {
+    const Mod = PUSH[r.name];
+    const key = r.name === 'match' ? r.slug + '/' + r.id : r.name === 'wmatch' ? 'w/' + r.key : r.name === 'team' ? 't/' + r.slug + '/' + r.id : r.name === 'player' ? 'p/' + r.id : 'ara';
     if (pushed && pushed.key === key) return;
     if (pushed) closePushed(false);
     if (!activeTab) showRoot('matches', false);
@@ -96,6 +104,7 @@ function route() {
     enableSwipeBack(el);
     return;
   }
+  if (r.slug && r.name === 'table') Table.setLeague && Table.setLeague(r.slug);
   if (pushed) {
     closePushed(true);
     if (r.name === activeTab) return;

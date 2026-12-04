@@ -361,7 +361,7 @@ export async function getTeamRoster(slug, teamId) {
         apps, starts: Math.max(0, apps - subIns), goals: st.totalGoals || 0, assists: st.goalAssists || 0,
         yc: st.yellowCards || 0, rc: st.redCards || 0,
         injured: !!(a.injuries && a.injuries.length), injury: a.injuries && a.injuries[0] ? (a.injuries[0].status || a.injuries[0].type || 'Sakat') : null,
-        flag: a.flag && a.flag.href,
+        flag: a.flag && a.flag.href, nat: a.citizenship || '', posName: (a.position && a.position.displayName) || '',
       };
     });
   });

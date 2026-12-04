@@ -1,6 +1,6 @@
 // Kahin — lig yapılandırması, takım adları ve ülke bazlı doğrulama kaynakları.
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 // Kişisel bildirimler: her telefon kendi ntfy konusunu üretir; favori takım/maç tercihleri bu kayıt konusuna gönderilir,
 // GitHub Actions'taki Kahin servisi buradan okur ve bildirimleri kişinin kendi konusuna yollar.
 export const NTFY_KAYIT = 'kahin-kayit-a5ti3olj05';

@@ -107,9 +107,9 @@ function renderHero() {
   el.querySelector('#d-hero').innerHTML = `<div class="hero" style="${hc ? '--hc:' + hc + ';' : ''}${ac ? '--ac:' + ac : ''}">
     <div class="meta"><b>${esc(fmtDay(s.date))}</b>${s.venue ? ' · ' + esc(s.venue.name || '') : ''}</div>
     <div class="row">
-      <div class="tm">${logoImg(s.home.logo, 'logo', s.home.name, 160)}<div class="n">${esc(s.home.name)}</div><div class="rec">${formPills(s.home.form)}</div></div>
+      <div class="tm" data-teampage="${esc(s.home.id)}" style="cursor:pointer">${logoImg(s.home.logo, 'logo', s.home.name, 160)}<div class="n">${esc(s.home.name)}</div><div class="rec">${formPills(s.home.form)}</div></div>
       <div class="mid">${mid}</div>
-      <div class="tm">${logoImg(s.away.logo, 'logo', s.away.name, 160)}<div class="n">${esc(s.away.name)}</div><div class="rec">${formPills(s.away.form)}</div></div>
+      <div class="tm" data-teampage="${esc(s.away.id)}" style="cursor:pointer">${logoImg(s.away.logo, 'logo', s.away.name, 160)}<div class="n">${esc(s.away.name)}</div><div class="rec">${formPills(s.away.form)}</div></div>
     </div>${favRow()}</div>`;
   el.querySelector('#d-title').innerHTML = `${esc(s.home.short)} – ${esc(s.away.short)}<small>${ctx.league.flag} ${esc(ctx.league.name)}</small>`;
 }
@@ -177,6 +177,8 @@ function updateHeroScore(score, minute) {
 
 function onClick(e) {
   if (live && tab === 'canli' && live.onClick(e)) return;
+  const tp = e.target.closest('[data-teampage]');
+  if (tp && !e.target.closest('[data-favteam]')) { location.hash = `#/t/${encodeURIComponent(ctx.slug)}/${tp.dataset.teampage}`; return; }
   const ft = e.target.closest('[data-favteam]');
   if (ft) {
     const t = [ctx.sum.home, ctx.sum.away].find((x) => x.id === ft.dataset.favteam);

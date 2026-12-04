@@ -18,7 +18,7 @@ export function mount(el) {
   root.innerHTML = `
     <div class="largetitle">
       <div class="brand"><img src="icons/icon-180.png" alt=""><div><div class="sub" id="m-sub"></div><div class="wm">Kahin</div></div></div>
-      <button class="iconbtn" id="m-refresh" aria-label="Yenile">${icon.refresh}</button>
+      <div style="display:flex;gap:6px"><button class="iconbtn" id="m-search" aria-label="Ara">${icon.search}</button><button class="iconbtn" id="m-refresh" aria-label="Yenile">${icon.refresh}</button></div>
     </div>
     <div class="datestrip" id="m-dates"></div>
     <div id="m-one"></div>
@@ -26,6 +26,7 @@ export function mount(el) {
     <div id="m-list"></div>
     <div class="foot">Veriler: ESPN açık futbol veri servisi · Saatler İstanbul saatidir<br>Olasılıklar tahmindir, kesinlik değildir. 18 yaş altına uygun değildir.</div>`;
   root.querySelector('#m-refresh').addEventListener('click', () => load(true));
+  root.querySelector('#m-search').addEventListener('click', () => { location.hash = '#/ara'; });
   root.addEventListener('click', onClick);
   renderDates();
   renderChips();
