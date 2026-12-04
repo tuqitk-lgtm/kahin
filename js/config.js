@@ -1,6 +1,6 @@
 // Kahin — lig yapılandırması, takım adları ve ülke bazlı doğrulama kaynakları.
 
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.8.0';
 // Kişisel bildirimler: her telefon kendi ntfy konusunu üretir; favori takım/maç tercihleri bu kayıt konusuna gönderilir,
 // GitHub Actions'taki Kahin servisi buradan okur ve bildirimleri kişinin kendi konusuna yollar.
 export const NTFY_KAYIT = 'kahin-kayit-a5ti3olj05';
@@ -110,7 +110,40 @@ const XY = new Set(['uefa.champions', 'uefa.europa', 'uefa.europa.conf', 'eng.1'
   'bra.1', 'arg.1', 'usa.1', 'mex.1', 'aus.1', 'chn.1', 'conmebol.libertadores', 'uefa.nations', 'fifa.world']);
 export const hasPitchData = (slug) => XY.has(slug);
 
-export const leagueBySlug = (slug) => LEAGUES.find((l) => l.slug === slug) || { slug, name: slug, country: '', flag: '⚽', cc: 'EU' };
+// Canlı takip ligleri: ESPN'in yayınladığı ek ligler (4.12.2026 ölçümü, 77 geçerli ligden Kahin'in 46'sı dışında kalanlar).
+// "Tüm Dünya" ve "Canlı" listelerinde ESPN kaydıyla gelir: maç sayfası, canlı istatistik modu (atak okları, büyük olay yazıları),
+// kadro ve skor. Toplu tahmin kaydı (Karne) ve lig sekmeleri yalnızca ana 46 ligde yapılır.
+export const EXTRA_LEAGUES = [
+  ['afc.champions', 'AFC Şampiyonlar Ligi Elit', 'Asya', '🌏', 'EU', 1], ['afc.cup', 'AFC Şampiyonlar Ligi 2', 'Asya', '🌏', 'EU', 1],
+  ['caf.champions', 'CAF Şampiyonlar Ligi', 'Afrika', '🌍', 'EU', 1], ['caf.confed', 'CAF Konfederasyon Kupası', 'Afrika', '🌍', 'EU', 1],
+  ['conmebol.sudamericana', 'Copa Sudamericana', 'Güney Amerika', '🌎', 'SAM', 1], ['concacaf.champions', 'CONCACAF Şampiyonlar Kupası', 'Kuzey Amerika', '🌎', 'US', 1],
+  ['uefa.wchampions', 'Kadınlar Şampiyonlar Ligi', 'Avrupa', '🇪🇺', 'EU', 1], ['uefa.euroq', 'EURO Elemeleri', 'Avrupa', '🇪🇺', 'EU', 1],
+  ['fifa.worldq.conmebol', 'DK Elemeleri (Güney Amerika)', 'Güney Amerika', '🌎', 'SAM', 1], ['fifa.worldq.concacaf', 'DK Elemeleri (CONCACAF)', 'Kuzey Amerika', '🌎', 'US', 1],
+  ['fifa.worldq.afc', 'DK Elemeleri (Asya)', 'Asya', '🌏', 'EU', 1], ['fifa.worldq.caf', 'DK Elemeleri (Afrika)', 'Afrika', '🌍', 'EU', 1],
+  ['fifa.friendly', 'Hazırlık Maçı (Milli)', 'Dünya', '🌍', 'EU', 1], ['club.friendly', 'Hazırlık Maçı (Kulüp)', 'Dünya', '🌍', 'EU', 1],
+  ['ned.2', 'Eerste Divisie', 'Hollanda', '🇳🇱', 'NL'], ['ned.cup', 'Hollanda Kupası', 'Hollanda', '🇳🇱', 'NL', 1],
+  ['sco.2', 'Championship (İskoçya)', 'İskoçya', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'SC'], ['sco.3', 'League One (İskoçya)', 'İskoçya', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'SC'], ['sco.4', 'League Two (İskoçya)', 'İskoçya', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'SC'],
+  ['eng.4', 'League Two', 'İngiltere', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'EN'], ['eng.5', 'National League', 'İngiltere', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'EN'], ['eng.trophy', 'EFL Trophy', 'İngiltere', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'EN', 1],
+  ['irl.1', 'İrlanda Premier Ligi', 'İrlanda', '🇮🇪', 'EU'], ['nir.1', 'Kuzey İrlanda Premiership', 'Kuzey İrlanda', '🇬🇧', 'EU'], ['wal.1', 'Galler Premier Ligi', 'Galler', '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'EU'],
+  ['cyp.1', 'Kıbrıs 1. Lig', 'Kıbrıs', '🇨🇾', 'EU'], ['isr.1', 'İsrail Premier Ligi', 'İsrail', '🇮🇱', 'EU'], ['rou.1', 'Romanya Liga 1', 'Romanya', '🇷🇴', 'EU'],
+  ['cze.1', 'Çekya 1. Lig', 'Çekya', '🇨🇿', 'EU'], ['fin.1', 'Veikkausliiga', 'Finlandiya', '🇫🇮', 'EU'], ['mlt.1', 'Malta Premier Ligi', 'Malta', '🇲🇹', 'EU'],
+  ['aut.2', '2. Liga (Avusturya)', 'Avusturya', '🇦🇹', 'AT'], ['sui.2', 'Challenge League', 'İsviçre', '🇨🇭', 'CH'], ['den.2', '1. Division (Danimarka)', 'Danimarka', '🇩🇰', 'DK'],
+  ['swe.2', 'Superettan', 'İsveç', '🇸🇪', 'SE'], ['nor.2', '1. Divisjon (Norveç)', 'Norveç', '🇳🇴', 'NO'], ['ita.3', 'Serie C', 'İtalya', '🇮🇹', 'IT'],
+  ['bra.2', 'Brezilya Serie B', 'Brezilya', '🇧🇷', 'BR'], ['bra.3', 'Brezilya Serie C', 'Brezilya', '🇧🇷', 'BR'], ['bra.copa_do_brazil', 'Brezilya Kupası', 'Brezilya', '🇧🇷', 'BR', 1],
+  ['arg.2', 'Primera Nacional', 'Arjantin', '🇦🇷', 'AR'], ['arg.3', 'Primera B', 'Arjantin', '🇦🇷', 'AR'], ['arg.copa', 'Arjantin Kupası', 'Arjantin', '🇦🇷', 'AR', 1],
+  ['mex.2', 'Liga de Expansión MX', 'Meksika', '🇲🇽', 'MX'], ['usa.open', 'ABD Açık Kupası', 'ABD', '🇺🇸', 'US', 1],
+  ['chi.1', 'Şili Primera', 'Şili', '🇨🇱', 'SAM'], ['col.1', 'Kolombiya Primera A', 'Kolombiya', '🇨🇴', 'SAM'], ['per.1', 'Peru Liga 1', 'Peru', '🇵🇪', 'SAM'],
+  ['uru.1', 'Uruguay Primera', 'Uruguay', '🇺🇾', 'SAM'], ['par.1', 'Paraguay Primera', 'Paraguay', '🇵🇾', 'SAM'], ['ecu.1', 'LigaPro Ekvador', 'Ekvador', '🇪🇨', 'SAM'],
+  ['bol.1', 'Bolivya Ligi', 'Bolivya', '🇧🇴', 'SAM'], ['ven.1', 'Venezuela Primera', 'Venezuela', '🇻🇪', 'SAM'],
+  ['crc.1', 'Kosta Rika Primera', 'Kosta Rika', '🇨🇷', 'US'], ['hon.1', 'Honduras Liga Nacional', 'Honduras', '🇭🇳', 'US'], ['gua.1', 'Guatemala Liga Nacional', 'Guatemala', '🇬🇹', 'US'],
+  ['slv.1', 'El Salvador Primera', 'El Salvador', '🇸🇻', 'US'], ['jam.1', 'Jamaika Premier Ligi', 'Jamaika', '🇯🇲', 'US'],
+  ['rsa.1', 'Güney Afrika Premiership', 'Güney Afrika', '🇿🇦', 'EU'], ['nga.1', 'Nijerya Premier Ligi', 'Nijerya', '🇳🇬', 'EU'], ['gha.1', 'Gana Premier Ligi', 'Gana', '🇬🇭', 'EU'], ['ken.1', 'Kenya Premier Ligi', 'Kenya', '🇰🇪', 'EU'],
+  ['ind.1', 'Hindistan Süper Ligi', 'Hindistan', '🇮🇳', 'EU'], ['tha.1', 'Tayland Ligi 1', 'Tayland', '🇹🇭', 'EU'], ['idn.1', 'Endonezya Süper Ligi', 'Endonezya', '🇮🇩', 'EU'],
+  ['mys.1', 'Malezya Süper Ligi', 'Malezya', '🇲🇾', 'EU'], ['sgp.1', 'Singapur Premier Ligi', 'Singapur', '🇸🇬', 'EU'], ['aus.w.1', 'A-League Kadınlar', 'Avustralya', '🇦🇺', 'AU'],
+].map(([slug, name, country, flag, cc, cup]) => ({ slug, name, country, flag, cc, cup: !!cup, extra: true }));
+
+
+export const leagueBySlug = (slug) => LEAGUES.find((l) => l.slug === slug) || EXTRA_LEAGUES.find((l) => l.slug === slug) || { slug, name: slug, country: '', flag: '⚽', cc: 'EU' };
 export const sourcesFor = (cc) => SRC[cc] || SRC.EU;
 
 export const DEFAULT_SETTINGS = {

@@ -1,5 +1,5 @@
 // Kahin — Maçlar ekranı: tarih şeridi, lig filtreleri, maç kartları, model mini olasılıkları.
-import { LEAGUES, leagueBySlug, hasPitchData } from '../config.js';
+import { LEAGUES, EXTRA_LEAGUES, leagueBySlug, hasPitchData } from '../config.js';
 import { getMatchesForDay, pool } from '../api.js';
 import { fetchMackolik, fetchFotmob, mergeDay, rememberWorld, isFotmobClosed } from '../world.js';
 import { esc, fmtTime, todayIst, addDays, settings, icon, logoImg, monoHTML, formPills, skeletonCards, emptyState, pct, dec } from '../ui.js';
@@ -10,6 +10,7 @@ import { KOD_AD, tuttu } from '../kayit.js';
 
 let root, state = { date: null, league: 'fav', data: null, loading: false, token: 0 };
 let liveTimer = null;
+const bosEk = new Map(); // maçı olmayan ek ligler (gereksiz istek atılmasın)
 const DAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 
 export function mount(el) {
@@ -74,7 +75,8 @@ function renderChips() {
 }
 
 function leaguesToLoad() {
-  if (state.league === 'all' || state.league === 'live') return LEAGUES.map((l) => l.slug);
+  // dünya/canlı modunda ESPN'in ek ligleri de çekilir (o gün maçı olmayan ek lig 15 dk boyunca tekrar sorulmaz)
+  if (state.league === 'all' || state.league === 'live') return [...LEAGUES.map((l) => l.slug), ...EXTRA_LEAGUES.map((l) => l.slug).filter((s) => !((bosEk.get(s + state.date) || 0) > Date.now()))];
   if (state.league === 'fav') return LEAGUES.filter((l) => settings.favorites.includes(l.slug)).map((l) => l.slug);
   return [state.league];
 }
@@ -90,7 +92,11 @@ async function load(force = false, silent = false) {
   const world = state.league === 'all' || state.league === 'live';
   // dünya modu: ESPN ligleri + Maçkolik + FotMob paralel çekilir; biri çökerse diğerleri yine gösterilir
   const worldP = world ? Promise.all([fetchMackolik(state.date, { force }).catch(() => null), fetchFotmob(state.date, { force }).catch(() => null)]) : null;
-  const res = await pool(slugs, 6, async (slug) => ({ slug, matches: await getMatchesForDay(slug, state.date, { force }) }));
+  const res = await pool(slugs, 8, async (slug) => {
+    const matches = await getMatchesForDay(slug, state.date, { force });
+    if (!matches.length && leagueBySlug(slug).extra) bosEk.set(slug + state.date, Date.now() + 15 * 60e3);
+    return { slug, matches };
+  });
   const [mk, fm] = worldP ? await worldP : [null, null];
   if (token !== state.token) return;
   btn.classList.remove('spin');
